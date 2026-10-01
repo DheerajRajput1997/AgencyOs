@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-0 text-danger">Offboarding: {{ resignation.employee.first_name }} {{ resignation.employee.last_name }}</h2>
+            <span class="text-muted">{{ resignation.employee.designation }} | {{ resignation.employee.employee_id }}</span>
+        </div>
+        <div>
+            <a href="{% url 'offboarding_list' %}" class="btn btn-outline-secondary me-2">Back to List</a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-5">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white fw-bold py-3">Resignation Details</div>
+                <div class="card-body">
+                    <ul class="list-unstyled mb-0">
+                        <li class="mb-3">
+                            <small class="text-muted text-uppercase fw-bold d-block">Notice Started</small>
+                            <span class="fs-5">{{ resignation.notice_period_start|date:"M d, Y" }}</span>
+                        </li>
+                        <li class="mb-3">
+                            <small class="text-muted text-uppercase fw-bold d-block">Requested Last Day</small>
+                            <span class="fs-5 text-danger">{{ resignation.requested_last_day|date:"M d, Y" }}</span>
+                        </li>
+                        <li class="mb-3">
+                            <small class="text-muted text-uppercase fw-bold d-block">Reason Provided</small>
+                            <div class="p-3 bg-light rounded mt-1 border">{{ resignation.reason }}</div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white fw-bold py-3 d-flex justify-content-between align-items-center">
+                    <span>HR Approval Status</span>
+                    {% if resignation.status == 'PENDING' %}<span class="badge bg-warning text-dark">Pending</span>
+                    {% elif resignation.status == 'APPROVED' %}<span class="badge bg-success">Approved</span>
+                    {% elif resignation.status == 'COMPLETED' %}<span class="badge bg-dark">Finalized / Exited</span>
+                    {% else %}<span class="badge bg-secondary">Retracted</span>{% endif %}
+                </div>
+                
+                <div class="card-body bg-light">
+                    {% if resignation.status != 'COMPLETED' %}
+                        <form method="POST">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Update Status</label>
+                                {{ form.status }}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold text-success">Approved Last Working Day</label>
+                                {{ form.approved_last_day }}
+                                <div class="form-text small">Final locked date for IT/Payroll sync.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Exit Interview Notes</label>
+                                {{ form.exit_interview_notes }}
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100 fw-bold">Save HR Status</button>
+                        </form>
+
+                        {% if resignation.status == 'APPROVED' %}
+                        <div class="mt-4 border-top border-secondary pt-4">
+                            <form method="POST" onsubmit="return confirm('Are you sure? This will lock the offboarding record and permanently mark the Employee as EXIT in the Master database.');">
+                                {% csrf_token %}
+                                <input type="hidden" name="finalize_offboarding" value="1">
+                                <button type="submit" class="btn btn-danger w-100 fw-bold shadow-sm">
+                                    <i class="bi bi-box-arrow-right me-2"></i> Finalize Offboarding & Mark as EXIT
+                                </button>
+                            </form>
+                            <div class="form-text small text-center mt-2 text-danger">Warning: This action cannot be easily undone. Only click this when the employee has actually left.</div>
+                        </div>
+                        {% endif %}
+                    {% else %}
+                        <div class="alert alert-success m-0 border-success">
+                            <i class="bi bi-check-circle-fill me-2 fs-5"></i> 
+                            <strong>Offboarding Finalized</strong><br>
+                            This employee's Master Record has been officially changed to <strong>EXIT</strong>. The system access is locked.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-7">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-dark text-white fw-bold py-3 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-check me-2"></i> Exit Clearance Checklist</span>
+                    <span class="badge bg-light text-dark fs-6">{{ progress }}% Complete</span>
+                </div>
+                
+                <div class="progress" style="height: 5px; border-radius: 0;">
+                    <div class="progress-bar bg-success" role="progressbar" style="width: {{ progress }}%"></div>
+                </div>
+
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for task in tasks %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3 {% if task.is_completed %}bg-success bg-opacity-10{% endif %}">
+                            <div>
+                                <h6 class="mb-1 fw-bold {% if task.is_completed %}text-success text-decoration-line-through{% else %}text-dark{% endif %}">
+                                    {{ task.task_name }}
+                                </h6>
+                                
+                                {% if 'Laptop' in task.task_name or 'Asset' in task.task_name %}
+                                    <div class="small text-primary fw-bold mb-1 p-1 bg-light border rounded">
+                                        <i class="bi bi-laptop"></i> S/N: {{ resignation.employee.laptop_serial|default:"Not Assigned" }} | 
+                                        <i class="bi bi-person-badge"></i> Card: {{ resignation.employee.access_card_serial|default:"Not Assigned" }}
+                                    </div>
+                                {% elif 'Email' in task.task_name or 'Access' in task.task_name %}
+                                    <div class="small text-primary fw-bold mb-1 p-1 bg-light border rounded">
+                                        <i class="bi bi-envelope"></i> Target: {{ resignation.employee.email }}
+                                    </div>
+                                {% endif %}
+
+                                <small class="text-muted">
+                                    <i class="bi bi-building me-1"></i> Dept: {{ task.department_owner }}
+                                    {% if task.is_completed %} | <i class="bi bi-check2-circle text-success me-1"></i> Done: {{ task.completed_on|date:"M d, Y" }}{% endif %}
+                                </small>
+                            </div>
+                            <form method="POST" action="{% url 'toggle_exit_task' task.id %}" class="m-0">
+                                {% csrf_token %}
+                                {% if task.is_completed %}
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" onclick="return confirm('Reopen this task?');" {% if resignation.status == 'COMPLETED' %}disabled{% endif %}>Reopen</button>
+                                {% else %}
+                                    <button type="submit" class="btn btn-sm btn-success shadow-sm" {% if resignation.status == 'COMPLETED' %}disabled{% endif %}><i class="bi bi-check-lg me-1"></i> Mark Done</button>
+                                {% endif %}
+                            </form>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-5">No exit tasks generated.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

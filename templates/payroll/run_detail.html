@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .card { border-radius: 12px; }
+    .table thead th { font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.5px; }
+    .breakdown-item { font-size: 0.85rem; border-bottom: 1px dashed #eee; padding: 2px 0; }
+    .breakdown-item:last-child { border-bottom: none; }
+</style>
+
+<div class="container-fluid mt-4 mb-5">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="{% url 'payroll_dashboard' %}" class="text-decoration-none text-muted small">
+                <i class="bi bi-arrow-left"></i> Back to Dashboard
+            </a>
+            <h3 class="mt-2 mb-1">Payroll Cycle: {{ run.run_month|date:"F Y" }}</h3>
+            <span class="badge {% if run.status == 'DRAFT' %}bg-warning text-dark{% else %}bg-success{% endif %} fs-6">
+                Status: {{ run.get_status_display }}
+            </span>
+        </div>
+        
+        <div class="d-flex gap-2">
+            <a href="{% url 'export_payroll_excel' run.id %}" class="btn btn-success btn-lg shadow-sm fw-bold">
+                <i class="bi bi-file-earmark-excel-fill me-2"></i> Export Excel
+            </a>
+
+            {% if run.status == 'DRAFT' %}
+            <form method="POST" onsubmit="return confirm('Are you sure you want to LOCK this payroll? This will finalize all statements.');">
+                {% csrf_token %}
+                <button type="submit" name="lock_payroll" class="btn btn-danger btn-lg shadow-sm fw-bold">
+                    <i class="bi bi-lock-fill me-2"></i> Lock & Process
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 20%;">Employee</th>
+                        <th style="width: 25%;">Salary Breakdown (Earnings)</th>
+                        <th style="width: 20%;">Deductions</th>
+                        <th style="width: 15%;">Attendance & Vars</th>
+                        <th class="text-end" style="width: 20%;">Net Payable</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stmt in statements %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold text-dark">{{ stmt.employee.first_name }} {{ stmt.employee.last_name }}</div>
+                            <div class="text-muted small">{{ stmt.employee.employee_id|default:"N/A" }}</div>
+                            <span class="badge bg-light text-dark border mt-1" style="font-size: 0.7rem;">
+                                {{ stmt.employee.compensation_profile.get_pay_basis_display }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {% for key, value in stmt.earnings_breakdown.items %}
+                                <div class="d-flex justify-content-between breakdown-item">
+                                    <span class="text-muted">{{ key }}</span>
+                                    <span class="fw-bold text-dark">₹{{ value }}</span>
+                                </div>
+                            {% endfor %}
+                            {% if stmt.total_variable_additions > 0 %}
+                                <div class="d-flex justify-content-between breakdown-item text-success bg-light px-1 mt-1 rounded">
+                                    <span>Variable Additions</span>
+                                    <span class="fw-bold">+₹{{ stmt.total_variable_additions }}</span>
+                                </div>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% for key, value in stmt.deductions_breakdown.items %}
+                                <div class="d-flex justify-content-between breakdown-item">
+                                    <span class="text-muted small">{{ key }}</span>
+                                    <span class="text-danger">₹{{ value }}</span>
+                                </div>
+                            {% endfor %}
+                            {% if stmt.total_variable_deductions > 0 %}
+                                <div class="d-flex justify-content-between breakdown-item text-danger bg-light px-1 mt-1 rounded">
+                                    <span>Other Deductions</span>
+                                    <span class="fw-bold">-₹{{ stmt.total_variable_deductions }}</span>
+                                </div>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="small">
+                                {% if stmt.employee.compensation_profile.pay_basis == 'HOURLY' %}
+                                    <div class="text-primary"><i class="bi bi-clock"></i> {{ stmt.total_payable_hours }} Hrs Logged</div>
+                                {% else %}
+                                    <div class="text-dark"><i class="bi bi-calendar-check"></i> {{ stmt.total_paid_days }} Paid Days</div>
+                                    <div class="text-danger small">{{ stmt.unpaid_leave_days }} LWP Deducted</div>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <td class="text-end">
+                            <h5 class="mb-0 text-primary fw-bold">₹{{ stmt.net_payable }}</h5>
+                            <div class="text-muted" style="font-size: 0.75rem;">Gross: ₹{{ stmt.final_gross_pay }}</div>
+                            
+                            {% if stmt.override_applied %}
+                                <span class="badge bg-warning text-dark mt-1" title="{{ stmt.override_reason }}">
+                                    <i class="bi bi-exclamation-circle"></i> Manual Override
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center py-5">
+                            <i class="bi bi-clipboard-x display-4 text-muted"></i>
+                            <p class="mt-2 text-muted">No pay statements found for this run. Try generating it again.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if vendor_recons %}
+    <div class="mt-5">
+        <h4 class="mb-3 text-muted fw-bold"><i class="bi bi-building me-2"></i>Vendor Reconciliations</h4>
+        <div class="card shadow-sm border-0 border-top border-4 border-dark">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th class="ps-3">Agency</th>
+                            <th>Portal Logged Hours</th>
+                            <th>Billed Hours</th>
+                            <th>Discrepancy</th>
+                            <th class="text-end pe-3">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for recon in vendor_recons %}
+                        <tr>
+                            <td class="fw-bold ps-3">{{ recon.vendor_agency_name }}</td>
+                            <td><span class="badge bg-primary px-3">{{ recon.system_logged_hours }} Hrs</span></td>
+                            <td class="text-muted">Pending Invoice...</td>
+                            <td>
+                                <span class="text-success"><i class="bi bi-check-circle"></i> Tally OK</span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <button class="btn btn-sm btn-outline-secondary" disabled>Review</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+{% endblock %}

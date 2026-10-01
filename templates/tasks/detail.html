@@ -1,0 +1,175 @@
+{% extends 'base.html' %} 
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="mb-3">
+        <a href="{% url 'task_dashboard' %}" class="btn btn-outline-secondary btn-sm">← Back to Dashboard</a>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-warning text-dark">Priority: {{ task.get_priority_display }}</span>
+                        <small class="text-muted">🕒 Created: {{ task.created_at|date:"M d, Y, H:i" }}</small>
+                    </div>
+                    <h2 class="card-title fw-bold">{{ task.title }}</h2>
+                    {% if task.description %}
+                        <p class="text-muted mt-3">{{ task.description }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0 text-uppercase fw-bold text-secondary">Task Directives (Linked Data)</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <tbody>
+                                {% for linked_item in task.linked_items.all %}
+                                    {% with template_path="tasks/partials/"|add:linked_item.content_type.app_label|add:"_"|add:linked_item.content_type.model|add:".html" %}
+                                        {% include template_path with obj=linked_item.content_object task_id=task.id %}
+                                    {% endwith %}
+                                {% empty %}
+                                    <tr>
+                                        <td class="p-4 text-center text-muted">No dynamic items linked to this task.</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0 text-uppercase fw-bold text-secondary">Task Audit Trail & Communications</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="list-group list-group-flush">
+                        {% for log in activity_logs %}
+                            <li class="list-group-item px-0">
+                                <div class="d-flex justify-content-between">
+                                    <strong>{{ log.actor.first_name }} {{ log.actor.last_name }}</strong>
+                                    <small class="text-muted">{{ log.timestamp|date:"M d, H:i" }}</small>
+                                </div>
+                                <p class="mb-0 text-muted small">
+                                    <span class="badge bg-secondary">{{ log.action_type }}</span> 
+                                    {{ log.description }}
+                                </p>
+                            </li>
+                        {% endfor %}
+                    </ul>
+
+                    <hr>
+                    
+                    <form method="POST" action="{% url 'add_task_comment' task.id %}" class="mt-3">
+                        {% csrf_token %}
+                        <div class="mb-2">
+                            <textarea name="content" class="form-control" rows="2" placeholder="Add a comment or update..."></textarea>
+                        </div>
+                        {% if is_assigner %}
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="is_manager_review" id="managerReview">
+                            <label class="form-check-label text-danger" for="managerReview">
+                                Flag as Revision Request (Sends back to assignee)
+                            </label>
+                        </div>
+                        {% endif %}
+                        <button type="submit" class="btn btn-primary btn-sm">Post Update</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            
+            <div class="card mb-4 border-primary">
+                <div class="card-header bg-primary text-white">
+                    <h6 class="mb-0">Update Status</h6>
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <select name="status" class="form-select mb-3" onchange="this.form.submit()">
+                            {% for code, name in status_choices %}
+                                <option value="{{ code }}" {% if task.status == code %}selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </div>
+            </div>
+
+            {% if task.tat_enabled %}
+            <div class="card mb-4 border-danger">
+                <div class="card-header bg-danger text-white">
+                    <h6 class="mb-0">⏱ Turn-Around-Time (TAT)</h6>
+                </div>
+                <div class="card-body text-center">
+                    <small class="text-muted d-block text-uppercase">Manager Deadline</small>
+                    <h6 class="fw-bold">{{ task.tat_deadline|date:"M d, Y - H:i" }}</h6>
+                    
+                    {% if task.tat_status == 'SET' and not is_assigner %}
+                        <button class="btn btn-outline-warning btn-sm mt-2 w-100" data-bs-toggle="collapse" data-bs-target="#challengeTatForm">
+                            Challenge TAT Deadline
+                        </button>
+                        
+                        <div class="collapse mt-3 text-start" id="challengeTatForm">
+                            <form method="POST" action="{% url 'challenge_tat' task.id %}">
+                                {% csrf_token %}
+                                <label class="small text-muted">Proposed New Time</label>
+                                <input type="datetime-local" name="tat_proposed" class="form-control form-control-sm mb-2" required>
+                                
+                                <label class="small text-muted">Reason</label>
+                                <textarea name="tat_reason" class="form-control form-control-sm mb-2" rows="2" required></textarea>
+                                
+                                <button type="submit" class="btn btn-warning btn-sm w-100">Submit Challenge</button>
+                            </form>
+                        </div>
+                    {% elif task.tat_status == 'CHALLENGED' %}
+                        <div class="alert alert-warning mt-2 small p-2 mb-0">
+                            <strong>Challenged!</strong> Pending manager review for {{ task.tat_proposed|date:"M d, H:i" }}.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="card mb-4">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0">Task Roster</h6>
+                </div>
+                <div class="card-body">
+                    <small class="text-muted text-uppercase d-block mb-2">Assigned By</small>
+                    <div class="d-flex align-items-center mb-4">
+                        <div class="bg-secondary text-white rounded-circle d-flex justify-content-center align-items-center me-2" style="width: 32px; height: 32px;">
+                            {{ task.assigned_by.first_name|first }}{{ task.assigned_by.last_name|first }}
+                        </div>
+                        <div>
+                            <span class="d-block small fw-bold">{{ task.assigned_by.first_name }} {{ task.assigned_by.last_name }}</span>
+                        </div>
+                    </div>
+
+                    <small class="text-muted text-uppercase d-block mb-2">Working On It</small>
+                    {% for assignee in task.assignees.all %}
+                        <div class="d-flex align-items-center mb-2">
+                            <div class="bg-primary text-white rounded-circle d-flex justify-content-center align-items-center me-2" style="width: 32px; height: 32px;">
+                                {{ assignee.first_name|first }}{{ assignee.last_name|first }}
+                            </div>
+                            <div>
+                                <span class="d-block small fw-bold">{{ assignee.first_name }} {{ assignee.last_name }}</span>
+                                <small class="text-muted d-block" style="line-height: 1;">{{ assignee.email }}</small>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

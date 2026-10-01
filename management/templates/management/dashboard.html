@@ -1,0 +1,270 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+    /* HIGHSPRING BRAND PALETTE ENFORCEMENT */
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070; --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; --hs-white: #FFFFFF;
+    }
+
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-light-blue { color: var(--hs-light-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); border: none; font-weight: bold; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    .btn-hs-dark { background-color: var(--hs-dark-blue); color: var(--hs-white); }
+    .btn-hs-dark:hover { background-color: var(--hs-teal); color: var(--hs-white); }
+
+    .nav-tabs .nav-link.active { 
+        background-color: var(--hs-gray-blue); 
+        font-weight: bold; 
+        color: var(--hs-dark-blue) !important;
+        border-bottom: 3px solid var(--hs-light-blue); 
+    }
+    .nav-tabs .nav-link { color: var(--hs-teal); }
+    
+    .badge-stage { background-color: var(--hs-pale-green); color: var(--hs-teal); border: 1px solid var(--hs-green); }
+    .badge-warning-custom { background-color: #fff4ed; color: var(--hs-orange); border: 1px solid var(--hs-orange); }
+</style>
+
+<div class="container-fluid mt-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="{% url 'home' %}" class="btn btn-sm btn-outline-secondary mb-2 border-0">
+                <i class="bi bi-arrow-left"></i> Back to Home
+            </a>
+            <h3 class="fw-bold hs-text-dark"><i class="bi bi-person-lines-fill hs-text-light-blue me-2"></i> Onboarding Pipeline</h3>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+            <a href="{% url 'add_request' %}" class="btn btn-hs-primary shadow-sm px-4">
+                <i class="bi bi-plus-lg me-1"></i> New Request
+            </a>
+
+            <div class="dropdown">
+                <button class="btn btn-white border shadow-sm dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center hs-text-dark" style="background-color: var(--hs-light-blue); width: 32px; height: 32px; font-weight: bold;">
+                        {{ request.user.username|slice:":1"|upper }}
+                    </div>
+                    <span class="d-none d-md-block fw-bold small hs-text-dark">{{ request.user.username }}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                    <li><h6 class="dropdown-header">Signed in as <b>{{ request.user.username }}</b></h6></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form action="{% url 'logout' %}" method="post" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="dropdown-item text-danger">
+                                <i class="bi bi-box-arrow-right me-2"></i> Sign Out
+                            </button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-4 border-0 border-bottom">
+        <li class="nav-item">
+            <a class="nav-link {% if not current_filter %}active{% endif %}" href="{% url 'dashboard' %}">All Cases</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'L1_Approval' %}active{% endif %}" href="?stage=L1_Approval">⏳ L1 Approval</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'L2_Approval' %}active{% endif %}" href="?stage=L2_Approval">⏳ L2 Approval</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'Doc_Verification' %}active{% endif %}" href="?stage=Doc_Verification">📂 Documentation</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'IT_Provisioning' %}active{% endif %}" href="?stage=IT_Provisioning">💻 IT Setup</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'Active' %}active{% endif %}" href="?stage=Active">🚀 Day 1</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if current_filter == 'Rejected' %}active{% endif %}" href="?stage=Rejected">❌ Rejected</a>
+        </li>
+    </ul>
+
+    <div class="card shadow-sm border-0" style="border-top: 4px solid var(--hs-dark-blue) !important;">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light text-secondary">
+                        <tr>
+                            <th class="ps-4 py-3">Candidate</th>
+                            <th>Role / Project</th>
+                            <th>Offered CTC</th>
+                            <th>Approvers (L1 / L2)</th>
+                            <th>Current Stage</th>
+                            <th style="min-width: 180px;" class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for req in page_obj %}
+                        <tr style="border-bottom: 1px solid var(--hs-gray-blue);">
+                            <td class="ps-4 py-3">
+                                <div class="fw-bold hs-text-dark">{{ req.candidate_name }}</div>
+                                <small class="text-muted">{{ req.personal_email }}</small>
+                            </td>
+                            <td>
+                                <span class="hs-text-teal fw-bold">{{ req.job_type }}</span>
+                                <br>
+                                <span class="badge bg-light text-muted border mt-1"><i class="bi bi-briefcase me-1"></i> {{ req.project_name|default:"General Pool" }}</span>
+                            </td>
+                            <td>
+                                <span class="fw-bold" style="color: var(--hs-green); font-size: 1.05rem;">
+                                    {% if req.currency == 'INR' %}₹
+                                    {% elif req.currency == 'USD' %}$
+                                    {% elif req.currency == 'EUR' %}€
+                                    {% elif req.currency == 'GBP' %}£
+                                    {% else %}{{ req.currency }} {% endif %}{{ req.offered_ctc|floatformat:"0" }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="small" style="color: var(--hs-teal);">
+                                    <strong>L1:</strong> {{ req.reporting_manager|default:"Unassigned" }} 
+                                    {% if req.l1_status == 'Approved' %}<i class="bi bi-check-circle-fill text-success"></i>{% elif req.l1_status == 'Rejected' %}❌{% else %}⏳{% endif %}
+                                    <br>
+                                    <strong>L2:</strong> {{ req.super_manager|default:"Unassigned" }}
+                                    {% if req.l2_status == 'Approved' %}<i class="bi bi-check-circle-fill text-success"></i>{% elif req.l2_status == 'Rejected' %}❌{% else %}⏳{% endif %}
+                                </div>
+                            </td>
+                            
+                            <td>
+                                <span class="badge rounded-pill px-3 py-2 fw-bold text-wrap
+                                    {% if 'Approval' in req.current_stage %}badge-warning-custom
+                                    {% elif 'Rejected' in req.current_stage %}bg-danger text-white
+                                    {% elif 'Onboarded' in req.current_stage %}bg-success text-white
+                                    {% else %}badge-stage{% endif %}" style="font-size: 0.85rem;">
+                                    {{ req.get_current_stage_display }}
+                                </span>
+                                
+                                {% if request.user.is_superuser %}
+                                <div class="mt-2">
+                                    <form method="post" action="{% url 'dashboard' %}" class="d-flex align-items-center gap-1">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="bypass_stage" value="1">
+                                        <input type="hidden" name="candidate_id" value="{{ req.id }}">
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <select name="new_stage" class="form-select form-select-sm" style="font-size: 0.7rem; padding: 2px;">
+                                            {% for value, label in req.STAGE_CHOICES %}
+                                                <option value="{{ value }}">{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-sm text-white" style="background-color: var(--hs-orange); font-size: 0.7rem;" title="Force Bypass">
+                                            <i class="bi bi-lightning-fill"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                                {% endif %}
+                            </td>
+                            
+                            <td class="text-end pe-4">
+                                <div class="d-flex flex-column align-items-end gap-2 mb-2">
+                                    
+                                    {% if req.current_stage == 'Draft' %}
+                                        <a href="{% url 'edit_request' req.id %}" class="btn btn-sm btn-hs-primary shadow-sm w-100">
+                                            <i class="bi bi-pencil me-1"></i> Edit Draft
+                                        </a>
+                                        
+                                    {% elif req.current_stage == 'L1_Approval' and request.user == req.reporting_manager %}
+                                        <a href="{% url 'approval_view' req.id %}" class="btn btn-sm shadow-sm w-100 fw-bold text-dark" style="background-color: var(--hs-orange);">
+                                            <i class="bi bi-exclamation-circle me-1"></i> Take Action (L1)
+                                        </a>
+                                        
+                                    {% elif req.current_stage == 'L2_Approval' and request.user == req.super_manager %}
+                                        <a href="{% url 'approval_view' req.id %}" class="btn btn-sm shadow-sm w-100 fw-bold text-dark" style="background-color: var(--hs-orange);">
+                                            <i class="bi bi-exclamation-circle me-1"></i> Take Action (L2)
+                                        </a>
+                                        
+                                    {% elif req.current_stage == 'Doc_Verification' %}
+                                        <a href="{% url 'doc_process_view' req.id %}" class="btn btn-sm btn-info shadow-sm w-100 fw-bold text-dark">
+                                            <i class="bi bi-folder-check me-1"></i> View Docs
+                                        </a>
+                                        
+                                    {% elif req.current_stage == 'IT_Provisioning' %}
+                                        <a href="{% url 'it_provisioning_view' req.id %}" class="btn btn-sm btn-hs-dark shadow-sm w-100 fw-bold">
+                                            <i class="bi bi-laptop me-1"></i> Assign IT
+                                        </a>
+                                        
+                                    {% elif req.current_stage == 'Active' %}
+                                        <a href="{% url 'final_onboarding_view' req.id %}" class="btn btn-sm shadow-sm w-100 fw-bold" style="background-color: var(--hs-green); color: var(--hs-dark-blue);">
+                                            <i class="bi bi-rocket-fill me-1"></i> Day 1 Setup
+                                        </a>
+                                        
+                                    {% else %}
+                                        <a href="{% url 'approval_view' req.id %}" class="btn btn-sm btn-outline-secondary shadow-sm w-100">
+                                            <i class="bi bi-eye me-1"></i> Track Status
+                                        </a>
+                                    {% endif %}
+                                    
+                                    {% if req.last_action_by == request.user and req.previous_stage %}
+                                    <form method="post" action="{% url 'dashboard' %}" class="w-100 m-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="undo_action" value="1">
+                                        <input type="hidden" name="candidate_id" value="{{ req.id }}">
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit" class="btn btn-sm btn-danger shadow-sm w-100">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i> Undo Action
+                                        </button>
+                                    </form>
+                                    {% endif %}
+
+                                </div>
+
+                                {% if req.current_stage == 'Active' or req.current_stage == 'Onboarded' %}
+                                    {% if can_sync_employee %}
+                                    <div class="mt-2">
+                                        <a href="{% url 'sync_employee' req.id %}" 
+                                           class="btn btn-sm btn-hs-dark shadow-sm w-100 fw-bold"
+                                           onclick="return confirm('⚠️ Confirm Sync:\n\nThis will create/update the Employee Master record. Proceed?');">
+                                           <i class="bi bi-arrow-repeat me-1"></i> Sync to Master
+                                        </a>
+                                    </div>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-5">
+                                <div class="text-muted" style="color: var(--hs-teal) !important;">
+                                    <i class="bi bi-inbox fs-1 d-block mb-3 opacity-50"></i>
+                                    <h5 class="fw-bold">No candidates found in this stage.</h5>
+                                    <p>Adjust your filters or start a new request.</p>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <div class="mt-4 text-center">
+        <span class="step-links">
+            {% if page_obj.has_previous %}
+                <a href="?page=1" class="btn btn-sm btn-outline-secondary">&laquo; First</a>
+                <a href="?page={{ page_obj.previous_page_number }}" class="btn btn-sm btn-outline-secondary">Previous</a>
+            {% endif %}
+
+            <span class="current mx-3 fw-bold" style="color: var(--hs-teal);">
+                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+            </span>
+
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}" class="btn btn-sm btn-outline-secondary">Next</a>
+                <a href="?page={{ page_obj.paginator.num_pages }}" class="btn btn-sm btn-outline-secondary">Last &raquo;</a>
+            {% endif %}
+        </span>
+    </div>
+</div>
+{% endblock %}

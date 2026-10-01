@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row align-items-center mb-4">
+        <div class="col-md-5">
+            <h2 class="fw-bold text-dark mb-0"><i class="bi bi-diagram-3 text-primary me-2"></i>Smart Salary Templates</h2>
+        </div>
+        <div class="col-md-7">
+            <div class="d-flex justify-content-end align-items-center gap-3 w-100">
+                <form method="GET" action="{% url 'smart_components_dashboard' %}" id="jobTypeForm" class="m-0">
+                    <div class="input-group shadow-sm">
+                        <span class="input-group-text bg-white border-end-0 fw-bold text-muted small"><i class="bi bi-funnel-fill me-1"></i> Category</span>
+                        <select name="job_type" class="form-select border-start-0 fw-bold text-primary" onchange="document.getElementById('jobTypeForm').submit()" style="min-width: 220px;">
+                            <option value="">-- Choose Category --</option>
+                            {% for key, value in job_type_choices %}
+                                <option value="{{ key }}" {% if current_job_type == key %}selected{% endif %}>{{ value }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </form>
+                
+                <a href="{% url 'smart_template_management' %}" class="btn btn-dark shadow-sm fw-bold text-nowrap">
+                    <i class="bi bi-gear-fill me-1"></i> Manage Templates
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {% if current_job_type %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-transparent border-0 pt-4 pb-0">
+            <h5 class="fw-bold text-dark mb-0"><i class="bi bi-people-fill me-2" style="color: var(--warning-orange);"></i>Bulk Assign to {{ current_job_type }}</h5>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{% url 'smart_components_dashboard' %}">
+                {% csrf_token %}
+                <input type="hidden" name="assign_template" value="1">
+                <input type="hidden" name="current_job_type" value="{{ current_job_type }}">
+                
+                <div class="row mb-3 bg-light p-3 rounded-3 border mx-0">
+                    <div class="col-md-5 ps-0">
+                        <label class="form-label fw-bold small text-muted">1. Select Template</label>
+                        <select name="template_id" class="form-select border-0 shadow-sm" required>
+                            <option value="">-- Choose Template --</option>
+                            {% for template in assign_templates %}
+                                <option value="{{ template.id }}">{{ template.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-bold small text-muted">2. Effective Date</label>
+                        <input type="date" name="effective_date" class="form-control border-0 shadow-sm" required>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end pe-0">
+                        <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm" onclick="return confirm('Enforce this structure on all selected employees? This creates a new historical timeline entry.')">
+                            <i class="bi bi-check-circle me-1"></i> Apply Setup
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row align-items-end mt-4 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small text-muted mb-0">3. Target Employees</label>
+                        <div id="selectionTracker" class="small text-primary fw-bold mt-1" style="min-height: 20px;">
+                            Selected (0): <span class="text-muted fw-normal">None</span>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-flex justify-content-end">
+                        <div class="input-group input-group-sm shadow-sm" style="max-width: 350px;">
+                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="employeeSearchInput" class="form-control border-start-0 ps-0" placeholder="Search Name or ID..." onkeyup="filterEmployeeTable()">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-0 table-responsive" style="max-height: 500px; overflow-x: auto; overflow-y: auto;">
+                        <table class="table table-hover mb-0 text-nowrap" style="font-size: 0.95rem;">
+                            <thead class="table-light sticky-top shadow-sm" style="z-index: 2;">
+                                <tr>
+                                    <th style="width: 40px; min-width: 40px;"><input type="checkbox" id="selectAll" class="form-check-input"></th>
+                                    <th>Employee</th>
+                                    <th>ID</th>
+                                    <th>Applied Template</th>
+                                    <th class="border-end text-end text-primary">Base CTC</th>
+                                    
+                                    {% for master in masters %}
+                                        <th class="text-end" title="{{ master.get_component_type_display }}">{{ master.name }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody id="employeeTableBody">
+                                {% for emp in employees %}
+                                <tr class="emp-data-row">
+                                    <td><input type="checkbox" name="employee_ids" value="{{ emp.id }}" class="form-check-input emp-checkbox"></td>
+                                    <td class="fw-bold">{{ emp.first_name }} {{ emp.last_name }}</td>
+                                    <td class="text-muted">{{ emp.employee_id }}</td>
+                                    <td>
+                                        {% if emp.applied_template == 'Custom / None' %}
+                                            <span class="badge bg-secondary text-light">Custom / None</span>
+                                        {% else %}
+                                            <span class="badge bg-info text-dark">{{ emp.applied_template }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="border-end text-end fw-bold text-primary">{{ emp.currency }} {{ emp.monthly_ctc }}</td>
+                                    
+                                    {% for val in emp.dynamic_cols %}
+                                        <td class="text-end {% if val > 0 %}text-dark{% else %}text-muted opacity-50{% endif %}">{{ val }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% empty %}
+                                <tr id="noDataRow"><td colspan="100%" class="text-center text-muted py-4">No active {{ current_job_type }} employees found.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <div class="card shadow-sm border-0 mb-4" style="min-height: 400px; display: flex; align-items: center; justify-content: center; background-color: #f8f9fa;">
+        <div class="text-center">
+            <i class="bi bi-funnel text-muted" style="font-size: 3rem; opacity: 0.5;"></i>
+            <h5 class="fw-bold text-muted mt-3">No Category Selected</h5>
+            <p class="text-muted small">Please use the <strong>Category</strong> dropdown at the top right to load employee ledgers.</p>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    function filterEmployeeTable() {
+        const input = document.getElementById("employeeSearchInput").value.toLowerCase();
+        const tbody = document.getElementById("employeeTableBody");
+        const rows = tbody.querySelectorAll(".emp-data-row");
+
+        rows.forEach(row => {
+            const nameCell = row.cells[1].textContent.toLowerCase();
+            const idCell = row.cells[2].textContent.toLowerCase();
+
+            if (nameCell.includes(input) || idCell.includes(input)) {
+                row.style.display = "";
+            } else {
+                row.style.display = "none";
+            }
+        });
+        
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) selectAll.checked = false; 
+    }
+
+    function updateSelectionTracker() {
+        const checkboxes = document.querySelectorAll('.emp-checkbox:checked');
+        const tracker = document.getElementById('selectionTracker');
+        if (!tracker) return;
+
+        if (checkboxes.length === 0) {
+            tracker.innerHTML = 'Selected (0): <span class="text-muted fw-normal">None</span>';
+            return;
+        }
+
+        let names = [];
+        checkboxes.forEach(cb => {
+            const row = cb.closest('tr');
+            if(row && row.cells.length > 1) {
+                names.push(row.cells[1].textContent.trim());
+            }
+        });
+
+        let displayText = names.join(', ');
+        if (names.length > 5) {
+            displayText = names.slice(0, 5).join(', ') + ` <span class="text-muted fw-normal">...and ${names.length - 5} more</span>`;
+        }
+
+        tracker.innerHTML = `Selected (${names.length}): <span class="text-dark">${displayText}</span>`;
+    }
+
+    // 🛡️ BUBBLE SORT DOM LOGIC: Moves checked items to the top instantly
+    function sortSelectedToTop() {
+        const tbody = document.getElementById("employeeTableBody");
+        if (!tbody) return;
+        
+        const rows = Array.from(tbody.querySelectorAll(".emp-data-row"));
+        const noDataRow = document.getElementById("noDataRow");
+        
+        const checkedRows = [];
+        const uncheckedRows = [];
+
+        rows.forEach(row => {
+            const checkbox = row.querySelector('.emp-checkbox');
+            if (checkbox && checkbox.checked) {
+                // Slightly highlight checked rows for UX clarity
+                row.style.backgroundColor = "rgba(45, 191, 249, 0.05)";
+                checkedRows.push(row);
+            } else {
+                row.style.backgroundColor = "";
+                uncheckedRows.push(row);
+            }
+        });
+
+        // Re-append to DOM (browser handles this seamlessly without destroying event listeners)
+        checkedRows.forEach(row => tbody.appendChild(row));
+        uncheckedRows.forEach(row => tbody.appendChild(row));
+        if (noDataRow) tbody.appendChild(noDataRow);
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) {
+            selectAll.addEventListener('change', function() {
+                const visibleRows = document.querySelectorAll('#employeeTableBody .emp-data-row:not([style*="display: none"])');
+                visibleRows.forEach(row => {
+                    const checkbox = row.querySelector('.emp-checkbox');
+                    if (checkbox) checkbox.checked = selectAll.checked;
+                });
+                updateSelectionTracker();
+                sortSelectedToTop(); // Force checked to top
+            });
+        }
+
+        const tbody = document.getElementById('employeeTableBody');
+        if (tbody) {
+            tbody.addEventListener('change', function(e) {
+                if (e.target && e.target.classList.contains('emp-checkbox')) {
+                    updateSelectionTracker();
+                    sortSelectedToTop(); // Force checked to top
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

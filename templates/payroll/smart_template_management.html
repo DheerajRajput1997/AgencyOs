@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark"><i class="bi bi-gear-fill text-primary me-2"></i>Template Management Hub</h2>
+        <a href="{% url 'smart_components_dashboard' %}" class="btn btn-outline-secondary btn-sm fw-bold"><i class="bi bi-arrow-left"></i> Back to Assigner</a>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-5 mb-4">
+            <div class="card shadow-sm border-0 mb-4" style="background-color: #fdfbf7;">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold text-dark"><i class="bi bi-copy me-2" style="color: var(--primary-action);"></i>Clone From Existing Employee</h5>
+                    <p class="text-muted small">Extract an active rule structure from any employee to convert it into a global template.</p>
+                    <form method="POST" action="{% url 'smart_template_management' %}" class="row g-3 mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="clone_employee" value="1">
+                        <div class="col-md-12">
+                            <select name="clone_emp_id" class="form-select border-0 shadow-sm" required>
+                                <option value="">-- Select Source Employee --</option>
+                                {% for emp in all_employees %}
+                                    <option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.get_job_type_display }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <input type="text" name="clone_template_name" class="form-control border-0 shadow-sm" placeholder="New Template Name" required>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-dark w-100 fw-bold shadow-sm">Clone Setup</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-list-check me-2" style="color: var(--primary-action);"></i>Existing Global Templates</h5>
+                </div>
+                <div class="card-body p-0 mt-3">
+                    <div class="table-responsive" style="max-height: 400px;">
+                        <table class="table table-hover mb-0" style="font-size: 0.85rem;">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Template Name</th>
+                                    <th>Category</th>
+                                    <th>Rules</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in all_templates %}
+                                <tr>
+                                    <td class="fw-bold">{{ t.name }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ t.get_target_job_type_display }}</span></td>
+                                    <td><span class="badge bg-secondary">{{ t.components.count }} conditions</span></td>
+                                    <td class="text-end">
+                                        <a href="{% url 'smart_template_edit' t.id %}" class="btn btn-sm btn-outline-primary py-0 px-2"><i class="bi bi-pencil"></i></a>
+                                        <form method="POST" action="{% url 'smart_template_delete' t.id %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="return confirm('Delete this template permanently?')"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-4">No templates found in database.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7 mb-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-tools me-2" style="color: var(--primary-action);"></i>Manual Template Builder</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form method="POST" action="{% url 'smart_template_management' %}" id="templateBuilderForm">
+                        {% csrf_token %}
+                        <input type="hidden" name="create_template" value="1">
+                        
+                        <div class="row mb-4 bg-light p-3 rounded-3 border">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Template Name</label>
+                                <input type="text" name="template_name" class="form-control border-0 shadow-sm" placeholder="e.g. Standard Package" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Target Category</label>
+                                <select name="target_job_type" class="form-select border-0 shadow-sm" required>
+                                    <option value="">-- Select Type --</option>
+                                    {% for key, value in job_type_choices %}
+                                        <option value="{{ key }}">{{ value }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive border rounded shadow-sm mb-4">
+                            <table class="table table-borderless align-middle mb-0" id="componentsTable" style="font-size: 0.8rem;">
+                                <thead style="background-color: var(--nav-bg); color: #fff;">
+                                    <tr>
+                                        <th>Master Component</th>
+                                        <th>Calculation Logic</th>
+                                        <th>Value / %</th>
+                                        <th>Depends On</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="componentsBody">
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <div class="d-flex justify-content-between">
+                            <button type="button" class="btn btn-outline-secondary btn-sm fw-bold shadow-sm" onclick="addTemplateRow()">
+                                <i class="bi bi-plus-circle me-1"></i> Add Mathematical Rule
+                            </button>
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold px-5 shadow-sm">Save & Compile Template</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const masterOptions = `
+        <option value="">- Select Master -</option>
+        {% for master in masters %}
+            <option value="{{ master.id }}">{{ master.name }}</option>
+        {% endfor %}
+    `;
+
+    const calcOptions = `
+        <option value="FIXED">Flat Fixed Amount</option>
+        <option value="PERCENTAGE_CTC">% of Base CTC</option>
+        <option value="PERCENTAGE_COMP">% of Another Component</option>
+    `;
+
+    function addTemplateRow() {
+        const tbody = document.getElementById('componentsBody');
+        const row = document.createElement('tr');
+        row.className = 'border-bottom';
+        row.innerHTML = `
+            <td><select name="comp_id[]" class="form-select form-select-sm" required>${masterOptions}</select></td>
+            <td><select name="calc_type[]" class="form-select form-select-sm calc-type-select" onchange="toggleDependency(this)" required>${calcOptions}</select></td>
+            <td><input type="number" step="0.01" name="perc_val[]" class="form-control form-control-sm" value="0.00" required></td>
+            <td><select name="dep_id[]" class="form-select form-select-sm dep-select" disabled>${masterOptions}</select></td>
+            <td><button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="this.closest('tr').remove()"><i class="bi bi-trash-fill"></i></button></td>
+        `;
+        tbody.appendChild(row);
+    }
+
+    function toggleDependency(selectElement) {
+        const row = selectElement.closest('tr');
+        const depSelect = row.querySelector('.dep-select');
+        if (selectElement.value === 'PERCENTAGE_COMP') {
+            depSelect.disabled = false; depSelect.required = true;
+        } else {
+            depSelect.disabled = true; depSelect.required = false; depSelect.value = '';
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        addTemplateRow();
+        const form = document.getElementById('templateBuilderForm');
+        if (form) {
+            form.addEventListener('submit', function() {
+                const depSelects = this.querySelectorAll('.dep-select');
+                depSelects.forEach(select => { select.disabled = false; });
+            });
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SOW - {{ candidate.candidate_name }}</title>
+    <style>
+        body { font-family: 'Times New Roman', serif; line-height: 1.6; background: #555; }
+        .page { background: white; width: 210mm; min-height: 297mm; display: block; margin: 0 auto; padding: 20mm; box-shadow: 0 0 5px rgba(0,0,0,0.1); }
+        h1 { text-align: center; text-transform: uppercase; font-size: 18pt; border-bottom: 2px solid black; padding-bottom: 10px; }
+        .header-section { margin-top: 30px; display: flex; justify-content: space-between; }
+        .content { margin-top: 40px; text-align: justify; }
+        .table-box { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        .table-box td, .table-box th { border: 1px solid black; padding: 8px; }
+        .signature-section { margin-top: 80px; display: flex; justify-content: space-between; }
+        
+        @media print {
+            body { background: white; }
+            .page { box-shadow: none; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="page">
+    <h1>Scope of Work (SOW) & Offer Letter</h1>
+
+    <div class="header-section">
+        <div>
+            <strong>To:</strong> {{ candidate.candidate_name }}<br>
+            {{ candidate.current_city }}
+        </div>
+        <div style="text-align: right;">
+            <strong>Date:</strong> {{ date }}<br>
+            <strong>Ref ID:</strong> {{ candidate.id }}-2024
+        </div>
+    </div>
+
+    <div class="content">
+        <p>Dear <strong>{{ candidate.candidate_name }}</strong>,</p>
+
+        <p>We are pleased to offer you the position of <strong>{{ candidate.job_type }}</strong> at <strong>{{ company_name }}</strong>. 
+        This contract outlines the scope of your engagement, duties, and compensation details.</p>
+
+        <h3>1. Engagement Details</h3>
+        <table class="table-box">
+            <tr>
+                <th>Project Name</th>
+                <td>{{ candidate.project_name|default:"General Pool" }}</td>
+            </tr>
+            <tr>
+                <th>Client Account</th>
+                <td>{{ candidate.client_account|default:"Internal" }}</td>
+            </tr>
+            <tr>
+                <th>Start Date</th>
+                <td>{{ candidate.tentative_doj }}</td>
+            </tr>
+            <tr>
+                <th>Compensation (CTC)</th>
+                <td>${{ candidate.current_ctc }} / Annum</td>
+            </tr>
+        </table>
+
+        <h3>2. Equipment & Logistics</h3>
+        <p>To facilitate your work, the company will provide a <strong>{{ candidate.laptop_type }}</strong> laptop. 
+        {% if candidate.laptop_serial %} (Serial No: {{ candidate.laptop_serial }}) {% endif %}.
+        You are required to return this asset upon termination of this contract.</p>
+
+        <h3>3. Terms of Employment</h3>
+        <p>This engagement is subject to a notice period of <strong>{{ candidate.notice_period_days }} days</strong>. 
+        Your shift timings will be: {{ candidate.shift_timings }}.</p>
+    </div>
+
+    <div class="signature-section">
+        <div>
+            __________________________<br>
+            <strong>{{ candidate.candidate_name }}</strong><br>
+            (Candidate)
+        </div>
+        <div style="text-align: right;">
+            __________________________<br>
+            <strong>{{ manager_name }}</strong><br>
+            (Hiring Manager)
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

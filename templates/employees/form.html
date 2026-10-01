@@ -1,0 +1,424 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    .form-section-title {
+        color: #0d6efd;
+        font-weight: bold;
+        border-bottom: 2px solid #e9ecef;
+        padding-bottom: 10px;
+        margin-bottom: 20px;
+        margin-top: 30px;
+    }
+    .form-label { font-weight: 500; color: #555; }
+    .card { border-radius: 10px; }
+    .errorlist { color: #dc3545; list-style: none; padding: 0; font-size: 0.875rem; margin-top: 5px; }
+</style>
+
+<div class="container-fluid px-4 mt-4 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="h3 text-gray-800">{{ title }}</h2>
+                <a href="{% url 'employee_list' %}" class="btn btn-secondary shadow-sm">
+                    <i class="bi bi-arrow-left"></i> Back to List
+                </a>
+            </div>
+
+            <div class="card shadow border-0 mb-5">
+                <div class="card-body p-5">
+                    
+                    <form method="POST">
+                        {% csrf_token %}
+                        
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ form.non_field_errors }}
+                            </div>
+                        {% endif %}
+                        
+                        <h5 class="form-section-title"><i class="bi bi-person-circle me-2"></i>Personal Details</h5>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">First Name</label>
+                                {{ form.first_name }}
+                                <div class="text-danger small">{{ form.first_name.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Last Name</label>
+                                {{ form.last_name }}
+                                <div class="text-danger small">{{ form.last_name.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Phone</label>
+                                {{ form.phone }}
+                                <div class="text-danger small">{{ form.phone.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Personal Email</label>
+                                {{ form.personal_email }}
+                                <div class="text-danger small">{{ form.personal_email.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Date of Birth</label>
+                                {{ form.dob }}
+                                <div class="text-danger small">{{ form.dob.errors }}</div>
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label">Current Address</label>
+                                {{ form.current_address }}
+                                <div class="text-danger small">{{ form.current_address.errors }}</div>
+                            </div>
+                        </div>
+
+                        <h5 class="form-section-title"><i class="bi bi-briefcase-fill me-2"></i>Employment & Role</h5>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Employee ID</label>
+                                {{ form.employee_id }}
+                                <div class="text-danger small">{{ form.employee_id.errors }}</div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Current Status</label>
+                                {{ form.status }}
+                                <div class="text-danger small">{{ form.status.errors }}</div>
+                            </div>
+                            
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-primary">Job Type</label>
+                                {{ form.job_type }}
+                                <div class="text-danger small">{{ form.job_type.errors }}</div>
+                            </div>
+                            
+                            <div class="col-md-3">
+                                <label class="form-label">Department</label>
+                                {{ form.department }}
+                                <div class="text-danger small">{{ form.department.errors }}</div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <label class="form-label">Designation</label>
+                                {{ form.designation }}
+                                <div class="text-danger small">{{ form.designation.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Official Email</label>
+                                {{ form.email }}
+                                <div class="text-danger small">{{ form.email.errors }}</div>
+                            </div>
+                            
+                            <div class="col-md-4">
+                                <label class="form-label">Joining Date</label>
+                                {{ form.joining_date }}
+                                <div class="text-danger small">{{ form.joining_date.errors }}</div>
+                            </div>
+                             <div class="col-md-4">
+                                <label class="form-label">Exit Date</label>
+                                {{ form.exit_date }}
+                                <div class="text-danger small">{{ form.exit_date.errors }}</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Shift Timing</label>
+                                {{ form.shift_timing }}
+                                <div class="text-danger small">{{ form.shift_timing.errors }}</div>
+                            </div>
+                            
+                            <div class="col-md-12">
+                                <label class="form-label text-primary fw-bold">Reports To (Manager)</label>
+                                {{ form.manager }}
+                                <div class="text-danger small">{{ form.manager.errors }}</div>
+                                <div class="form-text">Select the manager who approves leave and timesheets.</div>
+                            </div>
+
+                            <div class="col-md-12 pt-2">
+                                <div class="form-check form-switch">
+                                    {{ form.is_billable }}
+                                    <label class="form-check-label ms-2">Is Billable Resource?</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h5 class="form-section-title"><i class="bi bi-gear-fill me-2"></i>Attendance & System Settings</h5>
+                        <div class="card bg-light border-0">
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input type="checkbox" class="form-check-input" name="is_clockin_mandatory" {% if form.initial.is_clockin_mandatory %}checked{% endif %}>
+                                            <label class="form-check-label ms-2 fw-bold">Must Clock In/Out?</label>
+                                            <div class="form-text small">Enables the daily attendance widget.</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input type="checkbox" class="form-check-input" name="is_timesheet_mandatory" {% if form.initial.is_timesheet_mandatory %}checked{% endif %}>
+                                            <label class="form-check-label ms-2 fw-bold">Must Fill Timesheet?</label>
+                                            <div class="form-text small">Enables project billing & manual timesheet logging.</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input type="checkbox" class="form-check-input" name="is_upload_mandatory" {% if form.initial.is_upload_mandatory %}checked{% endif %}>
+                                            <label class="form-check-label ms-2 fw-bold">Must Upload File?</label>
+                                            <div class="form-text small">Enables Excel/PDF timesheet uploads.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="{% if not can_view_financials %}display: none;{% endif %}">
+                            <h5 class="form-section-title"><i class="bi bi-cash-coin me-2"></i>Financials</h5>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-primary">Salary Type</label>
+                                    {{ form.salary_type }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-primary">Currency</label>
+                                    {{ form.currency }}
+                                </div>
+                                
+                                <div class="col-md-4"></div> 
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-primary">Initial Offered CTC (Monthly)</label>
+                                    {{ form.offered_monthly_ctc }}
+                                </div>
+
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold text-secondary">Initial Offered CTC (Annual)</label>
+                                    {{ form.offered_annual_ctc }}
+                                    <div id="display_offered_annual" class="text-success fw-bold small mt-1"></div>
+                                </div>
+                                
+                                <div class="col-md-4"></div> 
+                                <div class="col-md-6" id="div_monthly_ctc">
+                                    <label class="form-label fw-bold text-dark d-flex justify-content-between">
+                                        Monthly Fixed CTC
+                                        {% if employee %}
+                                        <a href="{% url 'employee_compensation_edit' employee.id %}" class="badge bg-primary text-decoration-none shadow-sm"><i class="bi bi-sliders"></i> Smart Components</a>
+                                        {% endif %}
+                                    </label>
+                                    {{ form.monthly_ctc }}
+                                </div>
+                                
+                                <div class="col-md-4" id="div_hourly_rate" style="display: none;">
+                                    <label class="form-label fw-bold text-success">Hourly Rate</label>
+                                    {{ form.hourly_rate }}
+                                </div>
+                            </div>
+                            
+                            <div class="row g-3 mb-3" id="div_bonus_section">
+                                <div class="col-md-4">
+                                    <label class="form-label">Bonus Type</label>
+                                    {{ form.bonus_type }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Bonus Amount</label>
+                                    {{ form.bonus_amount }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label fw-bold bg-light p-1 border rounded w-100">Annual CTC (Calculated)</label>
+                                    <div class="d-none">{{ form.annual_ctc }}</div> 
+                                    <input type="text" id="display_annual_ctc" class="form-control bg-light fw-bold text-success" readonly>
+                                </div>
+                            </div>
+
+                            {% if employee %}
+                            <div class="card border-warning bg-white shadow-sm mt-3 mb-4">
+                                <div class="card-body py-2 px-3">
+                                    <div class="form-check form-switch mt-1">
+                                        <input class="form-check-input" type="checkbox" role="switch" name="log_as_appraisal" id="logAppraisal" value="1">
+                                        <label class="form-check-label fw-bold small ms-1 text-warning" for="logAppraisal">
+                                            <i class="bi bi-graph-up-arrow me-1"></i> Salary Change is a Formal Appraisal / Hike
+                                        </label>
+                                    </div>
+                                    <div id="appraisalCommentsDiv" style="display: none;" class="mt-2">
+                                        <input type="text" name="appraisal_comments" class="form-control form-control-sm" placeholder="Appraisal Comments (e.g. FY26 Promotion)">
+                                    </div>
+                                    <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">If unchecked, any changes to CTC will be treated as an administrative correction.</small>
+                                </div>
+                            </div>
+                            {% endif %}
+
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <label class="form-label">Bank Name</label>
+                                    {{ form.bank_name }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Account Number</label>
+                                    {{ form.account_number }}
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">IFSC Code</label>
+                                    {{ form.ifsc_code }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <h5 class="form-section-title"><i class="bi bi-laptop me-2"></i>Assets</h5>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Laptop Serial</label>
+                                {{ form.laptop_serial }}
+                                <div class="text-danger small">{{ form.laptop_serial.errors }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Access Card ID</label>
+                                {{ form.access_card_serial }}
+                                <div class="text-danger small">{{ form.access_card_serial.errors }}</div>
+                            </div>
+                        </div>
+
+                        <div class="mt-5 text-end">
+                            <button type="submit" class="btn btn-success btn-lg px-5 shadow-sm">
+                                <i class="bi bi-save me-2"></i> Save Record
+                            </button>
+                        </div>
+
+                    </form>
+                </div>
+            </div>
+
+            {% if request.user.is_superuser and audit_logs %}
+            <div class="row mt-5 mb-4">
+                <div class="col-12">
+                    <div class="card border-danger shadow-sm">
+                        <div class="card-header bg-danger text-white fw-bold d-flex justify-content-between align-items-center">
+                            <span><i class="bi bi-shield-lock-fill me-2"></i> Audit Trail (Admin Only)</span>
+                            <span class="badge bg-white text-danger">Confidential</span>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-striped mb-0 table-sm text-small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Time</th>
+                                            <th>User</th>
+                                            <th>Action</th>
+                                            <th>Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for log in audit_logs %}
+                                        <tr>
+                                            <td>{{ log.action_time|date:"M d, Y H:i" }}</td>
+                                            <td class="fw-bold">{{ log.user.username|default:"System" }}</td>
+                                            <td>
+                                                {% if log.action_flag == 1 %}<span class="badge bg-success">Created</span>
+                                                {% elif log.action_flag == 2 %}<span class="badge bg-warning text-dark">Changed</span>
+                                                {% elif log.action_flag == 3 %}<span class="badge bg-danger">Deleted</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-muted small">{{ log.change_message }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        
+        // --- INDIAN CURRENCY ENGINE ---
+        const formatIndianCurrency = (amount, currencyCode) => {
+            let val = parseFloat(amount);
+            if (isNaN(val)) return amount;
+            currencyCode = (currencyCode || 'INR').toUpperCase();
+            if (currencyCode === 'INR' || currencyCode === 'RUPEES') {
+                return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
+            } else {
+                return currencyCode + ' ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val);
+            }
+        };
+
+        // Strip decimals from editable inputs on load
+        document.querySelectorAll('input[type="number"]').forEach(el => {
+            if (el.value && !isNaN(el.value)) {
+                el.value = parseFloat(el.value).toFixed(0);
+            }
+        });
+
+        const currencySelect = document.getElementById("id_currency");
+        const salaryTypeField = document.getElementById("id_salary_type");
+        const monthlyDiv = document.getElementById("div_monthly_ctc");
+        const hourlyDiv = document.getElementById("div_hourly_rate");
+        const bonusSection = document.getElementById("div_bonus_section");
+        const monthlyInput = document.getElementById("id_monthly_ctc");
+        const bonusInput = document.getElementById("id_bonus_amount");
+        
+        // Hidden real inputs and visible display targets
+        const annualInputHidden = document.getElementById("id_annual_ctc");
+        const displayAnnual = document.getElementById("display_annual_ctc");
+        
+        const offeredMonthlyInput = document.getElementById("id_offered_monthly_ctc");
+        const offeredAnnualInput = document.getElementById("id_offered_annual_ctc");
+        const displayOfferedAnnual = document.getElementById("display_offered_annual");
+
+        function getCur() { return currencySelect ? currencySelect.value : 'INR'; }
+
+        if (offeredMonthlyInput && offeredAnnualInput) {
+            const calcOffered = () => {
+                let m = parseFloat(offeredMonthlyInput.value) || 0;
+                let annual = m * 12;
+                offeredAnnualInput.value = annual.toFixed(0);
+                if (displayOfferedAnnual) displayOfferedAnnual.innerText = formatIndianCurrency(annual, getCur());
+            };
+            offeredMonthlyInput.addEventListener("input", calcOffered);
+            calcOffered(); // Trigger on load
+        }
+        
+        const appToggle = document.getElementById('logAppraisal');
+        if (appToggle) {
+            appToggle.addEventListener('change', (e) => {
+                document.getElementById('appraisalCommentsDiv').style.display = e.target.checked ? 'block' : 'none';
+            });
+        }
+
+        function toggleSalaryFields() {
+            if (!salaryTypeField) return;
+            if (salaryTypeField.value === "Hourly") {
+                monthlyDiv.style.display = "none";
+                bonusSection.style.display = "none";
+                hourlyDiv.style.display = "block";
+                if(annualInputHidden) annualInputHidden.value = "0"; 
+                if(displayAnnual) displayAnnual.value = formatIndianCurrency(0, getCur());
+            } else {
+                monthlyDiv.style.display = "block";
+                bonusSection.style.display = "flex";
+                hourlyDiv.style.display = "none";
+                calculateAnnual();
+            }
+        }
+
+        function calculateAnnual() {
+            if (salaryTypeField.value === "Monthly") {
+                let monthly = parseFloat(monthlyInput.value) || 0;
+                let bonus = parseFloat(bonusInput.value) || 0;
+                let annual = (monthly * 12) + bonus;
+                if(annualInputHidden) annualInputHidden.value = annual.toFixed(0);
+                if(displayAnnual) displayAnnual.value = formatIndianCurrency(annual, getCur());
+            }
+        }
+
+        if(salaryTypeField) {
+            salaryTypeField.addEventListener("change", toggleSalaryFields);
+            if(monthlyInput) monthlyInput.addEventListener("input", calculateAnnual);
+            if(bonusInput) bonusInput.addEventListener("input", calculateAnnual);
+            if(currencySelect) currencySelect.addEventListener("change", calculateAnnual);
+            toggleSalaryFields(); 
+        }
+    });
+</script>
+
+{% endblock %}

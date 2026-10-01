@@ -1,0 +1,328 @@
+<!-- C:\Users\dharminder.singh\Documents\AgencyOS\templates\employees\appraisal_dashboard.html -->
+{% extends 'base.html' %}
+
+{% block content %}
+<!-- INJECT TOM SELECT (Vanilla JS Searchable Dropdown for Bootstrap 5) -->
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark"><i class="bi bi-graph-up-arrow text-primary me-2"></i>Master Appraisal Engine</h2>
+    </div>
+
+    <div class="row">
+        <!-- LEFT COLUMN: INDIVIDUAL APPRAISAL -->
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm border-0 mb-4" style="background-color: var(--subtle-card);">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-person-bounding-box me-2" style="color: var(--primary-action);"></i>Execute Individual Appraisal</h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="{% url 'appraisal_dashboard' %}" id="appraisalForm" onsubmit="return confirmAppraisal()">
+                        {% csrf_token %}
+                        <input type="hidden" name="execute_appraisal" value="1">
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted">Select Employee</label>
+                            <!-- 🛡️ UI FIX: ID empSelect is now targeted by TomSelect below -->
+                            <select name="employee_id" id="empSelect" class="form-select border-0 shadow-sm" required placeholder="Type to search employee...">
+                                <option value="">-- Search & Select --</option>
+                                {% for emp in employees %}
+                                    <option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.employee_id }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <!-- DYNAMIC DATA INJECTION -->
+                        <div id="empDataBox" class="d-none bg-white p-3 rounded shadow-sm border mb-3">
+                            <div class="row text-center">
+                                <div class="col-4 border-end">
+                                    <small class="text-muted d-block" style="font-size: 0.65rem;">JOINING DATE</small>
+                                    <strong id="disp_joining" class="small">-</strong>
+                                </div>
+                                <div class="col-4 border-end">
+                                    <small class="text-muted d-block" style="font-size: 0.65rem;">LAST APPRAISAL</small>
+                                    <strong id="disp_last_appraisal" class="small">-</strong>
+                                </div>
+                                <div class="col-4">
+                                    <small class="text-muted d-block" style="font-size: 0.65rem;">MONTHS PASSED</small>
+                                    <strong id="disp_months" class="small text-danger">-</strong>
+                                </div>
+                            </div>
+                            <hr class="my-2">
+                            <div class="row text-center">
+                                <div class="col-6 border-end">
+                                    <small class="text-muted d-block" style="font-size: 0.65rem;">CURRENT MONTHLY CTC</small>
+                                    <strong class="fs-5 text-dark"><span id="disp_currency"></span> <span id="disp_ctc">0</span></strong>
+                                    <input type="hidden" id="raw_ctc" value="0">
+                                </div>
+                                <div class="col-6">
+                                    <small class="text-muted d-block" style="font-size: 0.65rem;">CURRENT BONUS</small>
+                                    <strong class="fs-5 text-dark"><span id="disp_bonus">0</span></strong>
+                                    <input type="hidden" id="raw_bonus" value="0">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Target Hike %</label>
+                                <div class="input-group">
+                                    <input type="number" step="0.01" id="hikeInput" name="hike_percentage" class="form-control fw-bold text-success border-0 shadow-sm" required oninput="calculateMath()">
+                                    <span class="input-group-text bg-white border-0 shadow-sm">%</span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Effective Date</label>
+                                <input type="date" name="effective_date" class="form-control border-0 shadow-sm" required>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between mb-3 bg-white p-2 rounded shadow-sm border">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="is_prorated" id="prorateSwitch" onchange="calculateMath()">
+                                <label class="form-check-label small fw-bold text-muted" for="prorateSwitch">Apply Prorated Logic</label>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="apply_to_bonus" id="bonusSwitch" onchange="calculateMath()">
+                                <label class="form-check-label small fw-bold text-muted" for="bonusSwitch">Apply Hike to Bonus</label>
+                            </div>
+                        </div>
+
+                        <!-- CALCULATED RESULTS -->
+                        <div class="alert alert-success border-0 shadow-sm mb-3">
+                            <div class="row text-center">
+                                <div class="col-6 border-end border-success border-opacity-25">
+                                    <small class="d-block" style="font-size: 0.65rem;">NEW MONTHLY CTC</small>
+                                    <strong class="fs-4"><input type="text" name="new_monthly_ctc" id="final_ctc" class="form-control-plaintext text-center fw-bold bg-transparent p-0 m-0 text-success" readonly></strong>
+                                </div>
+                                <div class="col-6">
+                                    <small class="d-block" style="font-size: 0.65rem;">NEW BONUS</small>
+                                    <strong class="fs-4"><input type="text" name="new_bonus_amount" id="final_bonus" class="form-control-plaintext text-center fw-bold bg-transparent p-0 m-0 text-success" readonly></strong>
+                                </div>
+                            </div>
+                            <div class="text-center mt-2 small text-success fw-bold" id="prorated_warning"></div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold small text-muted">Manager Remarks</label>
+                            <input type="text" name="comments" class="form-control border-0 shadow-sm" placeholder="Reason for appraisal...">
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm" id="submitBtn" disabled>
+                            <i class="bi bi-shield-lock me-1"></i> Lock & Execute Math
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- EMPLOYEE SPECIFIC HISTORY TABLE -->
+            <div id="empHistoryBox" class="card shadow-sm border-0 d-none">
+                <div class="card-header bg-transparent border-0 pt-3 pb-0">
+                    <h6 class="fw-bold text-dark mb-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Selected Employee History</h6>
+                </div>
+                <div class="card-body p-0 mt-2" style="max-height: 250px; overflow-y: auto;">
+                    <table class="table table-hover mb-0" style="font-size: 0.8rem;">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Date</th>
+                                <th>Old CTC</th>
+                                <th>Hike</th>
+                                <th>New CTC</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody id="empHistoryTbody">
+                            <!-- Injected via AJAX -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: BULK GENERATOR -->
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm border-0 mb-4" style="background-color: #fdfbf7;">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-cloud-download me-2" style="color: var(--warning-orange);"></i>Bulk Generative Sheet</h5>
+                    <p class="text-muted small mt-1">Export an intelligent excel sheet to mass-apply mathematical hikes.</p>
+                </div>
+                <div class="card-body">
+                    <form method="GET" action="{% url 'bulk_appraisal_export' %}">
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Filter Category</label>
+                                <select name="job_type" class="form-select border-0 shadow-sm">
+                                    <option value="">All Categories</option>
+                                    {% for key, value in job_type_choices %}
+                                        <option value="{{ key }}">{{ value }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted">Eligibility Cutoff Date</label>
+                                <input type="date" name="eligibility_date" class="form-control border-0 shadow-sm" title="Only employees hired BEFORE this date will be exported.">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-dark w-100 fw-bold shadow-sm"><i class="bi bi-file-earmark-excel"></i> Export Smart Ledger</button>
+                    </form>
+                    <hr>
+                    <form method="POST" action="{% url 'bulk_appraisal_import' %}" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <label class="form-label fw-bold small text-muted">Upload Executed Ledger</label>
+                        <div class="input-group">
+                            <input type="file" name="excel_file" class="form-control border-0 shadow-sm" required accept=".xlsx">
+                            <button type="submit" class="btn btn-warning fw-bold text-dark" onclick="return confirm('You are about to execute a mass salary override. Are you sure?')">Upload & Sync</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- GLOBAL HISTORICAL LEDGER -->
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-clock-history me-2" style="color: var(--nav-bg);"></i>Global Execution Ledger</h5>
+                </div>
+                <div class="card-body p-0 mt-3" style="max-height: 350px; overflow-y: auto;">
+                    <table class="table table-hover mb-0" style="font-size: 0.8rem;">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Date</th>
+                                <th>Employee</th>
+                                <th>Old CTC</th>
+                                <th>Hike</th>
+                                <th>New CTC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in recent_appraisals %}
+                            <tr>
+                                <td>{{ log.appraisal_date|date:"d-b-y" }}</td>
+                                <td class="fw-bold">{{ log.employee.first_name }}</td>
+                                <td class="text-muted">₹{{ log.previous_monthly_ctc }}</td>
+                                <td><span class="badge bg-success">+{{ log.hike_percentage }}%</span></td>
+                                <td class="fw-bold text-dark">₹{{ log.new_monthly_ctc }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="5" class="text-center text-muted">No historical records found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
+<script>
+    let currentMonthsPassed = 12;
+
+    document.addEventListener("DOMContentLoaded", function() {
+        // Initialize TomSelect for the search box dropdown
+        new TomSelect("#empSelect", {
+            create: false,
+            sortField: {
+                field: "text",
+                direction: "asc"
+            }
+        });
+
+        // Trigger fetch on change via standard event listener
+        document.getElementById('empSelect').addEventListener('change', fetchEmployeeData);
+    });
+
+    async function fetchEmployeeData() {
+        const empId = document.getElementById('empSelect').value;
+        const box = document.getElementById('empDataBox');
+        const historyBox = document.getElementById('empHistoryBox');
+        const historyTbody = document.getElementById('empHistoryTbody');
+        
+        if(!empId) {
+            box.classList.add('d-none');
+            historyBox.classList.add('d-none');
+            document.getElementById('submitBtn').disabled = true;
+            return;
+        }
+
+        try {
+            const response = await fetch(`/employees/api/appraisal-data/${empId}/`);
+            const data = await response.json();
+            
+            if(data.error) return;
+
+            document.getElementById('disp_joining').innerText = data.joining_date;
+            document.getElementById('disp_last_appraisal').innerText = data.last_appraisal_date;
+            document.getElementById('disp_months').innerText = data.months_passed;
+            document.getElementById('disp_currency').innerText = data.currency;
+            document.getElementById('disp_ctc').innerText = data.current_monthly_ctc.toFixed(2);
+            document.getElementById('disp_bonus').innerText = data.current_bonus.toFixed(2);
+            
+            document.getElementById('raw_ctc').value = data.current_monthly_ctc;
+            document.getElementById('raw_bonus').value = data.current_bonus;
+            currentMonthsPassed = data.months_passed;
+
+            box.classList.remove('d-none');
+            document.getElementById('submitBtn').disabled = false;
+            calculateMath();
+            
+            // Populate Employee Specific History Table
+            historyTbody.innerHTML = '';
+            if(data.history.length > 0) {
+                data.history.forEach(log => {
+                    historyTbody.innerHTML += `
+                        <tr>
+                            <td>${log.date}</td>
+                            <td class="text-muted">${data.currency} ${log.old_ctc.toFixed(2)}</td>
+                            <td><span class="badge bg-success">+${log.hike.toFixed(2)}%</span></td>
+                            <td class="fw-bold">${data.currency} ${log.new_ctc.toFixed(2)}</td>
+                            <td class="text-muted fst-italic" style="max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${log.comments}">${log.comments || '-'}</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                historyTbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No prior appraisals for this employee.</td></tr>`;
+            }
+            historyBox.classList.remove('d-none');
+            
+        } catch(e) { console.error('API Error', e); }
+    }
+
+    function calculateMath() {
+        const rawCtc = parseFloat(document.getElementById('raw_ctc').value) || 0;
+        const rawBonus = parseFloat(document.getElementById('raw_bonus').value) || 0;
+        let hike = parseFloat(document.getElementById('hikeInput').value) || 0;
+        
+        const isProrated = document.getElementById('prorateSwitch').checked;
+        const applyBonus = document.getElementById('bonusSwitch').checked;
+        
+        const warningBox = document.getElementById('prorated_warning');
+
+        if(isProrated && currentMonthsPassed < 12) {
+            hike = (hike / 12) * currentMonthsPassed;
+            warningBox.innerText = `Prorated Mode: True calculated hike adjusted to ${hike.toFixed(2)}% based on ${currentMonthsPassed} months.`;
+        } else {
+            warningBox.innerText = "";
+        }
+
+        const newCtc = rawCtc * (1 + (hike / 100));
+        const newBonus = applyBonus ? (rawBonus * (1 + (hike / 100))) : rawBonus;
+
+        document.getElementById('final_ctc').value = newCtc.toFixed(2);
+        document.getElementById('final_bonus').value = newBonus.toFixed(2);
+    }
+
+    function confirmAppraisal() {
+        // TomSelect wraps the original element, we pull the text from the TomSelect control
+        const selectEl = document.getElementById('empSelect');
+        const empName = selectEl.options[selectEl.selectedIndex].text;
+        const hike = document.getElementById('hikeInput').value;
+        
+        const confirm1 = confirm(`STEP 1: You are requesting a ${hike}% hike for ${empName}. Proceed?`);
+        if(!confirm1) return false;
+        
+        return confirm(`STEP 2: FINAL WARNING. This executes a permanent database overwrite for financial values. Have you checked the math?`);
+    }
+</script>
+{% endblock %}

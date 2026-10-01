@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+
+<div class="container mt-5 mb-5" style="max-width: 1000px;">
+    <div class="card shadow border-danger border-top border-4">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+            <h4 class="mb-0 text-danger"><i class="bi bi-door-open-fill me-2"></i> Initiate Offboarding</h4>
+            <a href="{% url 'offboarding_list' %}" class="btn btn-sm btn-outline-secondary">Cancel</a>
+        </div>
+        <div class="card-body p-4">
+            <div class="alert alert-warning small">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                Submitting this form will immediately change the Employee's Master Status to <strong>"NOTICE"</strong> and automatically generate the IT/Admin exit checklists.
+            </div>
+
+            <form method="POST">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="mb-4 p-3 bg-light border rounded">
+                    <label class="form-label fw-bold text-primary"><i class="bi bi-search me-1"></i> Search Employee</label>
+                    {{ form.employee }}
+                    <div class="text-danger small">{{ form.employee.errors }}</div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">Notice Start Date</label>
+                        {{ form.notice_period_start }}
+                        <div class="text-danger small">{{ form.notice_period_start.errors }}</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold text-primary">Standard Notice Period</label>
+                        {{ form.notice_duration }}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold text-muted">Calculated LWD</label>
+                        {{ form.calculated_lwd }}
+                        <small class="text-muted" style="font-size: 0.7rem;">Auto-locked based on policy.</small>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold text-danger">Requested LWD</label>
+                        {{ form.requested_last_day }}
+                        <small class="text-danger" style="font-size: 0.7rem;">Override if employee asked for early release.</small>
+                        <div class="text-danger small">{{ form.requested_last_day.errors }}</div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Reason for Resignation</label>
+                    {{ form.reason }}
+                    <div class="text-danger small">{{ form.reason.errors }}</div>
+                </div>
+
+                <div class="text-end mt-4 border-top pt-3">
+                    <button type="submit" class="btn btn-danger fw-bold px-5">Submit Resignation & Generate Tasks</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    $(document).ready(function() {
+        // 1. Initialize the Searchable Dropdown
+        $('.select2-employee').select2({
+            theme: 'bootstrap-5',
+            placeholder: "Type a name or ID to search...",
+            allowClear: true,
+            width: '100%'
+        });
+
+        // 2. Date Math Calculator Engine
+        const startDateInput = document.getElementById("id_notice_period_start");
+        const durationSelect = document.getElementById("id_notice_duration");
+        const calcLwdInput = document.getElementById("id_calculated_lwd");
+        const reqLwdInput = document.getElementById("id_requested_last_day");
+
+        function calculateLWD() {
+            let startDateVal = startDateInput.value;
+            let monthsToAdd = durationSelect.value;
+
+            // Only calculate if we have a start date and they selected 1, 2, or 3 months
+            if (startDateVal && monthsToAdd) {
+                let dateObj = new Date(startDateVal);
+                
+                // Add the requested number of months
+                dateObj.setMonth(dateObj.getMonth() + parseInt(monthsToAdd));
+                
+                // Format the calculated date back to YYYY-MM-DD for the HTML input
+                let yyyy = dateObj.getFullYear();
+                let mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+                let dd = String(dateObj.getDate()).padStart(2, '0');
+                let newDateStr = `${yyyy}-${mm}-${dd}`;
+                
+                calcLwdInput.value = newDateStr;
+                calcLwdInput.style.backgroundColor = "#e8f5e9";
+                setTimeout(() => { calcLwdInput.style.backgroundColor = ""; }, 500);
+
+                // Auto-fill the Requested field ONLY if it's currently empty
+                if (!reqLwdInput.value) {
+                    reqLwdInput.value = newDateStr;
+                }
+            }
+        }
+
+        // Listen for changes on either the date picker or the month dropdown
+        startDateInput.addEventListener('change', calculateLWD);
+        durationSelect.addEventListener('change', calculateLWD);
+    });
+</script>
+{% endblock %}

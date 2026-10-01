@@ -1,0 +1,420 @@
+<!-- C:\Users\dharminder.singh\Documents\AgencyOS\templates\attendance\manager_dashboard.html -->
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    /* STRICT AGENCYOS FRONTEND DESIGN SYSTEM */
+    :root {
+        --hs-light-blue: #2DBFF9; 
+        --hs-dark-blue: #072942;
+        --hs-green: #43E098; 
+        --hs-teal: #286070; 
+        --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; 
+        --hs-white: #FFFFFF;
+    }
+    
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    .hs-bg-dark { background-color: var(--hs-dark-blue) !important; color: var(--hs-white) !important; }
+    .hs-bg-gray { background-color: var(--hs-gray-blue) !important; }
+    
+    .btn-hs-success { background-color: var(--hs-green); color: var(--hs-dark-blue); font-weight: bold; border: none; }
+    .btn-hs-success:hover { background-color: #35c482; color: var(--hs-dark-blue); }
+    .btn-hs-warning { background-color: var(--hs-orange); color: var(--hs-white); font-weight: bold; border: none; }
+    .btn-hs-warning:hover { background-color: #e34c07; color: var(--hs-white); }
+    .btn-hs-back { background-color: var(--hs-dark-blue); color: var(--hs-white); border: none; font-weight: 500; }
+    .btn-hs-back:hover { background-color: #051d30; color: var(--hs-white); }
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); font-weight: bold; border: none;}
+    
+    .card-custom { background-color: var(--hs-white); }
+    .table-header-custom { background-color: var(--hs-gray-blue); }
+    .action-toolbar { background-color: var(--hs-gray-blue); border-radius: 6px; padding: 10px; display: none; }
+</style>
+
+<div class="container-fluid mt-4">
+    
+    <!-- Navigation Consistency -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-0 hs-text-dark"><i class="bi bi-people me-2 hs-text-teal"></i>Team Approvals</h3>
+            <p class="text-muted">Review, bulk-approve, reject, or delegate tasks.</p>
+        </div>
+        <div>
+            <a href="{% url 'attendance_dashboard' %}" class="btn btn-hs-back shadow-sm">
+                <i class="bi bi-arrow-left"></i> Back to My Workspace
+            </a>
+        </div>
+    </div>
+
+    <!-- FILTER SECTION -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body hs-bg-gray rounded">
+            <form method="GET" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold text-muted">Filter by Employee</label>
+                    <select name="f_emp" class="form-select">
+                        <option value="">-- All Pending --</option>
+                        {% for emp in filter_employees %}
+                            <option value="{{ emp.id }}" {% if f_emp == emp.id|stringformat:"s" %}selected{% endif %}>{{ emp.first_name }} {{ emp.last_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Start Date</label>
+                    <input type="date" name="f_start" class="form-control" value="{{ f_start }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">End Date</label>
+                    <input type="date" name="f_end" class="form-control" value="{{ f_end }}">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-hs-dark w-100 fw-bold"><i class="bi bi-funnel"></i> Apply Filter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- LEAVES SECTION -->
+        <div class="col-12 mb-4">
+            <form method="POST" action="{% url 'manager_dashboard' %}" id="leavesForm">
+                {% csrf_token %}
+                <input type="hidden" name="bulk_action" value="1">
+                <input type="hidden" name="action_type" value="leave">
+                <input type="hidden" name="bulk_decision" id="leave_decision" value="">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                
+                <!-- Injection payload targets for modals -->
+                <input type="hidden" name="manager_comment" id="leave_manager_comment" value="">
+                <input type="hidden" name="delegate_user_id" id="leave_delegate_user_id" value="">
+
+                <div class="card shadow-sm border-0 card-custom" style="border-top: 4px solid var(--hs-orange);">
+                    <div class="card-header bg-white text-dark fw-bold border-bottom-0 pt-3 d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-calendar2-x hs-text-teal me-2"></i>Leave Requests ({{ pending_leaves.count }})</span>
+                        
+                        <!-- Bulk Toolbar (Leaves) -->
+                        <div class="action-toolbar" id="toolbar_leave">
+                            <span class="small fw-bold me-2"><span id="count_leave">0</span> selected</span>
+                            <button type="submit" onclick="document.getElementById('leave_decision').value='approve'" class="btn btn-sm btn-hs-success me-1">Approve</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger me-1" onclick="openActionModal('leave', 'reject', null, true)">Reject</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openActionModal('leave', 'delegate', null, true)">Transfer</button>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-header-custom text-muted small">
+                                <tr>
+                                    <th style="width: 40px;"><input type="checkbox" class="form-check-input" onclick="toggleAll(this, 'leave_item')"></th>
+                                    <th>Employee</th>
+                                    <th>Type</th>
+                                    <th>Dates</th>
+                                    <th>Reason</th>
+                                    <th>Delegated To</th>
+                                    <th class="text-end">Quick Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for leave in pending_leaves %}
+                                <tr>
+                                    <td><input type="checkbox" class="form-check-input leave_item" name="item_ids" value="{{ leave.id }}" onchange="updateToolbar('leave')"></td>
+                                    <td class="fw-bold hs-text-dark">{{ leave.employee.first_name }} {{ leave.employee.last_name }}</td>
+                                    <td><span class="badge" style="background-color: var(--hs-teal);">{{ leave.leave_type.code }}</span></td>
+                                    <td>
+                                        {{ leave.start_date|date:"M d" }} - {{ leave.end_date|date:"M d" }}
+                                        <small class="text-muted d-block">({{ leave.days_count }} days)</small>
+                                    </td>
+                                    <td class="small text-muted" style="max-width: 200px;">{{ leave.reason|truncatechars:35 }}</td>
+                                    <td>
+                                        {% if leave.delegated_to %}
+                                            <span class="badge bg-info text-dark"><i class="bi bi-forward-fill"></i> {{ leave.delegated_to.first_name }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button" onclick="singleAction('leave', 'approve', '{{ leave.id }}')" class="btn btn-sm btn-hs-success"><i class="bi bi-check-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('leave', 'reject', '{{ leave.id }}', false)" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('leave', 'delegate', '{{ leave.id }}', false)" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right-circle"></i></button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="7" class="text-center py-4 text-muted">No pending leave requests matching criteria.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- TIMESHEETS (MANUAL) SECTION -->
+        <div class="col-12 mb-4">
+            <form method="POST" action="{% url 'manager_dashboard' %}" id="timesheetsForm">
+                {% csrf_token %}
+                <input type="hidden" name="bulk_action" value="1">
+                <input type="hidden" name="action_type" value="timesheet">
+                <input type="hidden" name="bulk_decision" id="timesheet_decision" value="">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                
+                <input type="hidden" name="manager_comment" id="timesheet_manager_comment" value="">
+                <input type="hidden" name="delegate_user_id" id="timesheet_delegate_user_id" value="">
+
+                <div class="card shadow-sm border-0 card-custom" style="border-top: 4px solid var(--hs-light-blue);">
+                    <div class="card-header bg-white text-dark fw-bold border-bottom-0 pt-3 d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-journal-code hs-text-teal me-2"></i>Timesheets (Manual Entry) ({{ pending_timesheets.count }})</span>
+                        
+                        <div class="action-toolbar" id="toolbar_timesheet">
+                            <span class="small fw-bold me-2"><span id="count_timesheet">0</span> selected</span>
+                            <button type="submit" onclick="document.getElementById('timesheet_decision').value='approve'" class="btn btn-sm btn-hs-success me-1">Approve</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger me-1" onclick="openActionModal('timesheet', 'reject', null, true)">Reject</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openActionModal('timesheet', 'delegate', null, true)">Transfer</button>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-header-custom text-muted small">
+                                <tr>
+                                    <th style="width: 40px;"><input type="checkbox" class="form-check-input" onclick="toggleAll(this, 'ts_item')"></th>
+                                    <th>Date</th>
+                                    <th>Employee</th>
+                                    <th>Project</th>
+                                    <th>Task</th>
+                                    <th>Hours</th>
+                                    <th>Delegated To</th>
+                                    <th class="text-end">Quick Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sheet in pending_timesheets %}
+                                <tr>
+                                    <td><input type="checkbox" class="form-check-input ts_item" name="item_ids" value="{{ sheet.id }}" onchange="updateToolbar('timesheet')"></td>
+                                    <td>{{ sheet.date|date:"M d" }}</td>
+                                    <td class="fw-bold hs-text-dark">{{ sheet.employee.first_name }}</td>
+                                    <td class="text-muted">{{ sheet.project.project_name }}</td>
+                                    <td class="small text-muted" style="max-width: 200px;">{{ sheet.task_description|truncatechars:35 }}</td>
+                                    <td class="fw-bold" style="color: var(--hs-teal);">{{ sheet.hours_worked }}</td>
+                                    <td>
+                                        {% if sheet.delegated_to %}
+                                            <span class="badge bg-info text-dark"><i class="bi bi-forward-fill"></i> {{ sheet.delegated_to.first_name }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button" onclick="singleAction('timesheet', 'approve', '{{ sheet.id }}')" class="btn btn-sm btn-hs-success"><i class="bi bi-check-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('timesheet', 'reject', '{{ sheet.id }}', false)" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('timesheet', 'delegate', '{{ sheet.id }}', false)" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right-circle"></i></button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="8" class="text-center py-4 text-muted">No pending manual timesheets matching criteria.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- UPLOADED TIMESHEETS SECTION -->
+        <div class="col-12">
+            <form method="POST" action="{% url 'manager_dashboard' %}" id="uploadsForm">
+                {% csrf_token %}
+                <input type="hidden" name="bulk_action" value="1">
+                <input type="hidden" name="action_type" value="upload">
+                <input type="hidden" name="bulk_decision" id="upload_decision" value="">
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                
+                <input type="hidden" name="manager_comment" id="upload_manager_comment" value="">
+                <input type="hidden" name="delegate_user_id" id="upload_delegate_user_id" value="">
+
+                <div class="card shadow-sm border-0 card-custom" style="border-top: 4px solid var(--hs-teal);">
+                    <div class="card-header bg-white text-dark fw-bold border-bottom-0 pt-3 d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-file-earmark-check hs-text-teal me-2"></i>Uploaded Timesheet Files ({{ pending_uploads.count }})</span>
+                        
+                        <div class="action-toolbar" id="toolbar_upload">
+                            <span class="small fw-bold me-2"><span id="count_upload">0</span> selected</span>
+                            <button type="submit" onclick="document.getElementById('upload_decision').value='approve'" class="btn btn-sm btn-hs-success me-1">Approve</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger me-1" onclick="openActionModal('upload', 'reject', null, true)">Reject</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openActionModal('upload', 'delegate', null, true)">Transfer</button>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-header-custom text-muted small">
+                                <tr>
+                                    <th style="width: 40px;"><input type="checkbox" class="form-check-input" onclick="toggleAll(this, 'up_item')"></th>
+                                    <th>Employee</th>
+                                    <th>Period Date Range</th>
+                                    <th>File Attachment</th>
+                                    <th>Delegated To</th>
+                                    <th class="text-end">Quick Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for doc in pending_uploads %}
+                                <tr>
+                                    <td><input type="checkbox" class="form-check-input up_item" name="item_ids" value="{{ doc.id }}" onchange="updateToolbar('upload')"></td>
+                                    <td class="fw-bold hs-text-dark">{{ doc.employee.first_name }} {{ doc.employee.last_name }}</td>
+                                    <td><span class="badge" style="background-color: var(--hs-gray-blue); color: var(--hs-dark-blue);">{{ doc.period_start|date:"M d" }} - {{ doc.period_end|date:"M d" }}</span></td>
+                                    <td>
+                                        <a href="{% url 'download_timesheet_file' doc.id %}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm" style="color: var(--hs-teal); border-color: var(--hs-light-blue);">
+                                            <i class="bi bi-download me-1"></i> {{ doc.filename }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        {% if doc.delegated_to %}
+                                            <span class="badge bg-info text-dark"><i class="bi bi-forward-fill"></i> {{ doc.delegated_to.first_name }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button" onclick="singleAction('upload', 'approve', '{{ doc.id }}')" class="btn btn-sm btn-hs-success"><i class="bi bi-check-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('upload', 'reject', '{{ doc.id }}', false)" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i></button>
+                                        <button type="button" onclick="openActionModal('upload', 'delegate', '{{ doc.id }}', false)" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-right-circle"></i></button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="6" class="text-center py-4 text-muted">No pending file uploads matching criteria.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- SHARED ACTION MODAL (Handles Reject Comments & Delegation Transfers) -->
+<div class="modal fade" id="actionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white hs-bg-dark">
+                <h5 class="modal-title fw-bold" id="actionModalTitle">Action Required</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body hs-bg-gray">
+                
+                <div id="modal_comment_section" style="display: none;">
+                    <label class="form-label fw-bold small text-muted">Reason for Rejection</label>
+                    <textarea id="modal_manager_comment" class="form-control" rows="3" placeholder="Provide a reason to the employee..."></textarea>
+                </div>
+
+                <div id="modal_delegate_section" style="display: none;">
+                    <label class="form-label fw-bold small text-muted">Select Reviewer</label>
+                    <select id="modal_delegate_user_id" class="form-select">
+                        <option value="" selected disabled>-- Select Colleague --</option>
+                        {% for user in all_active_users %}
+                            <option value="{{ user.id }}">{{ user.first_name }} {{ user.last_name }} ({{ user.email }})</option>
+                        {% endfor %}
+                    </select>
+                    <small class="text-muted mt-2 d-block">
+                        <i class="bi bi-info-circle me-1"></i> They will temporarily see this request in their Team Approvals tab.
+                    </small>
+                </div>
+
+            </div>
+            <div class="modal-footer bg-white border-top-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-hs-dark px-4" onclick="executeModalAction()">Confirm Action</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentModalFormContext = '';
+    let currentModalAction = '';
+    let isBulkAction = false;
+
+    function toggleAll(source, itemClass) {
+        const checkboxes = document.querySelectorAll(`.${itemClass}`);
+        checkboxes.forEach(cb => cb.checked = source.checked);
+        let formType = 'leave';
+        if (itemClass === 'ts_item') formType = 'timesheet';
+        if (itemClass === 'up_item') formType = 'upload';
+        updateToolbar(formType);
+    }
+
+    function updateToolbar(formType) {
+        let itemClass = 'leave_item';
+        if (formType === 'timesheet') itemClass = 'ts_item';
+        if (formType === 'upload') itemClass = 'up_item';
+        
+        const checkboxes = document.querySelectorAll(`.${itemClass}:checked`);
+        const count = checkboxes.length;
+        const toolbar = document.getElementById(`toolbar_${formType}`);
+        const countBadge = document.getElementById(`count_${formType}`);
+        
+        countBadge.innerText = count;
+        toolbar.style.display = count > 0 ? 'inline-block' : 'none';
+    }
+
+    function singleAction(formType, decision, id) {
+        let itemClass = 'leave_item';
+        if (formType === 'timesheet') itemClass = 'ts_item';
+        if (formType === 'upload') itemClass = 'up_item';
+        
+        document.querySelectorAll(`.${itemClass}`).forEach(cb => cb.checked = false);
+        document.querySelector(`input[value="${id}"].${itemClass}`).checked = true;
+        
+        const form = document.getElementById(formType + 'sForm');
+        document.getElementById(formType + '_decision').value = decision;
+        form.submit();
+    }
+
+    function openActionModal(formType, action, singleId = null, isBulk = false) {
+        currentModalFormContext = formType;
+        currentModalAction = action;
+        isBulkAction = isBulk;
+
+        document.getElementById('modal_manager_comment').value = '';
+        document.getElementById('modal_delegate_user_id').value = '';
+
+        const titleEl = document.getElementById('actionModalTitle');
+        const commentSec = document.getElementById('modal_comment_section');
+        const delegateSec = document.getElementById('modal_delegate_section');
+
+        if (action === 'reject') {
+            titleEl.innerText = isBulk ? 'Bulk Reject Items' : 'Reject Item';
+            commentSec.style.display = 'block';
+            delegateSec.style.display = 'none';
+        } else if (action === 'delegate') {
+            titleEl.innerText = isBulk ? 'Transfer Multiple Items' : 'Transfer Item';
+            commentSec.style.display = 'none';
+            delegateSec.style.display = 'block';
+        }
+
+        if (!isBulkAction && singleId) {
+            let itemClass = 'leave_item';
+            if (formType === 'timesheet') itemClass = 'ts_item';
+            if (formType === 'upload') itemClass = 'up_item';
+            
+            document.querySelectorAll(`.${itemClass}`).forEach(cb => cb.checked = false);
+            document.querySelector(`input[value="${singleId}"].${itemClass}`).checked = true;
+        }
+
+        const actionModal = new bootstrap.Modal(document.getElementById('actionModal'));
+        actionModal.show();
+    }
+
+    function executeModalAction() {
+        const form = document.getElementById(currentModalFormContext + 'sForm');
+        
+        if (currentModalAction === 'reject') {
+            const comment = document.getElementById('modal_manager_comment').value;
+            document.getElementById(currentModalFormContext + '_manager_comment').value = comment;
+        } else if (currentModalAction === 'delegate') {
+            const delegateId = document.getElementById('modal_delegate_user_id').value;
+            if(!delegateId) {
+                alert("Please select a user to transfer to.");
+                return;
+            }
+            document.getElementById(currentModalFormContext + '_delegate_user_id').value = delegateId;
+        }
+
+        document.getElementById(currentModalFormContext + '_decision').value = currentModalAction;
+        form.submit();
+    }
+</script>
+{% endblock %}

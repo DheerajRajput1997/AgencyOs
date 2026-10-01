@@ -1,0 +1,639 @@
+<!-- C:\Users\dharminder.singh\Documents\AgencyOS\templates\contracts\dashboard.html -->
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* STRICT AGENCYOS FRONTEND DESIGN SYSTEM */
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-teal: #286070; 
+        --hs-orange: #F95C15; --hs-gray-blue: #E8F0F2; 
+        --hs-white: #FFFFFF;
+    }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); font-weight: bold; border: none; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    .btn-hs-dark { background-color: var(--hs-dark-blue); color: var(--hs-white); font-weight: bold; }
+    .btn-hs-dark:hover { background-color: var(--hs-teal); color: var(--hs-white); }
+    
+    .timeline-container { border-left: 3px solid var(--hs-gray-blue); padding-left: 20px; position: relative; margin-left: 10px; }
+    .timeline-item { position: relative; margin-bottom: 20px; }
+    .timeline-node { position: absolute; left: -29px; top: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--hs-dark-blue); border: 3px solid white; }
+
+    /* Custom Searchable Checkbox UI */
+    .custom-multi-select { border: 1px solid #ced4da; border-radius: 0.375rem; background-color: #ffffff; overflow: hidden; }
+    .custom-multi-select .search-header { padding: 8px; background-color: #f8f9fa; border-bottom: 1px solid #e9ecef; }
+    .custom-multi-select .search-input { border-radius: 0.25rem; border: 1px solid #ced4da; padding: 5px 10px; width: 100%; font-size: 0.875rem; }
+    .custom-multi-select .search-input:focus { outline: none; border-color: var(--hs-light-blue); box-shadow: 0 0 0 2px rgba(45, 191, 249, 0.25); }
+    .custom-multi-select .item-list { max-height: 160px; overflow-y: auto; padding: 5px 0; }
+    .custom-multi-select .list-item { padding: 6px 12px; cursor: pointer; margin: 0; transition: background-color 0.15s; }
+    .custom-multi-select .list-item:hover { background-color: var(--hs-gray-blue); }
+    .custom-multi-select .form-check-input { cursor: pointer; }
+</style>
+
+<div class="container-fluid px-4 mt-4" style="max-width: 100%;">
+    
+    <!-- Top Action Bar -->
+    <div class="d-flex justify-content-between align-items-end mb-4">
+        <div>
+            <h3 class="fw-bold text-dark mb-0"><i class="bi bi-file-earmark-text me-2" style="color: var(--hs-teal);"></i> Contract & Document Center</h3>
+            <p class="text-muted small mb-0">Manage MSAs, SOWs, POs, and document lineages.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'export_contracts' %}" class="btn btn-outline-success shadow-sm fw-bold">
+                <i class="bi bi-file-earmark-excel me-1"></i> Export Data
+            </a>
+            {% if can_edit %}
+            <button class="btn btn-hs-dark shadow-sm" data-bs-toggle="modal" data-bs-target="#uploadDocModal">
+                <i class="bi bi-cloud-upload me-1"></i> Upload Document
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Status Metrics -->
+    <div class="row mb-4 g-3">
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-success h-100 py-2">
+                <div class="card-body">
+                    <div class="text-xs fw-bold text-success text-uppercase mb-1">Active / Perpetual Contracts</div>
+                    <div class="h3 mb-0 fw-bold text-dark">{{ active_count }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-warning h-100 py-2 {% if expiring_soon_count > 0 %}bg-warning bg-opacity-10{% endif %}">
+                <div class="card-body">
+                    <div class="text-xs fw-bold text-warning text-dark text-uppercase mb-1">Expiring in < 60 Days</div>
+                    <div class="h3 mb-0 fw-bold text-dark">{{ expiring_soon_count }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-danger h-100 py-2 {% if expired_count > 0 %}bg-danger bg-opacity-10{% endif %}">
+                <div class="card-body">
+                    <div class="text-xs fw-bold text-danger text-uppercase mb-1">Expired Contracts</div>
+                    <div class="h3 mb-0 fw-bold text-dark">{{ expired_count }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter & Sorting Toolbar -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body" style="background-color: var(--hs-gray-blue);">
+            <form method="GET" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Client</label>
+                    <select name="f_client" class="form-select select2-filter">
+                        <option value="">-- All Clients --</option>
+                        {% for c in clients %}
+                            <option value="{{ c.id }}" {% if f_client == c.id|stringformat:"s" %}selected{% endif %}>{{ c.company_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Project</label>
+                    <select name="f_project" class="form-select select2-filter">
+                        <option value="">-- All Projects --</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}" {% if f_project == p.id|stringformat:"s" %}selected{% endif %}>{{ p.project_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Sort View By</label>
+                    <select name="f_sort" class="form-select">
+                        <option value="-uploaded_at" {% if f_sort == '-uploaded_at' %}selected{% endif %}>Latest Uploaded First</option>
+                        <option value="project" {% if f_sort == 'project' %}selected{% endif %}>Group by Project</option>
+                        <option value="expiry_asc" {% if f_sort == 'expiry_asc' %}selected{% endif %}>Expiring Soonest</option>
+                        <option value="expiry_desc" {% if f_sort == 'expiry_desc' %}selected{% endif %}>Longest Expiry</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-hs-dark w-100 fw-bold"><i class="bi bi-funnel"></i> Apply Filter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DOCUMENT RENDERING -->
+    {% if f_sort == 'project' %}
+        {% regroup documents by project as project_groups %}
+        {% for group in project_groups %}
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold">
+                    {% if group.grouper %}
+                        <i class="bi bi-briefcase me-2"></i> {{ group.grouper.project_name }} <small class="text-white-50 ms-2">| {{ group.grouper.client.company_name }}</small>
+                    {% else %}
+                        <i class="bi bi-globe me-2"></i> Global / Client-Level Documents (No Project)
+                    {% endif %}
+                </h5>
+                <span class="badge bg-light text-dark">{{ group.list|length }} Docs</span>
+            </div>
+            <div class="card-body p-0">
+                {% with doc_list=group.list %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th class="ps-4">Status</th>
+                                <th>Document Info</th>
+                                <th>Timeline</th>
+                                <th class="text-end pe-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in doc_list %}
+                            <tr>
+                                <td class="ps-4" style="width: 220px;">
+                                    <span class="badge bg-{{ doc.status_data.color }} w-100 py-2 fs-6">{{ doc.status_data.label }}</span>
+                                    <div class="d-flex justify-content-center gap-1 mt-1">
+                                        {% if doc.previous_version %}
+                                            <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;"><i class="bi bi-arrow-repeat"></i> Renewal</span>
+                                        {% endif %}
+                                        {% if doc.parent_document %}
+                                            <span class="badge bg-light text-info border" style="font-size: 0.7rem;"><i class="bi bi-diagram-3"></i> Child</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark fs-5 mb-1">{{ doc.title }}</div>
+                                    <div class="d-flex flex-wrap gap-2 mt-1">
+                                        <span class="badge bg-dark border"><i class="bi bi-tag-fill me-1 text-info"></i>{{ doc.document_type.name }}</span>
+                                        {% if doc.document_number %}
+                                        <span class="badge bg-light text-dark border"><i class="bi bi-hash me-1"></i>{{ doc.document_number }}</span>
+                                        {% endif %}
+                                        {% if doc.client %}
+                                        <span class="badge" style="background-color: var(--hs-teal);"><i class="bi bi-building me-1"></i>{{ doc.client.company_name }}</span>
+                                        {% endif %}
+                                        {% if doc.project %}
+                                        <span class="badge" style="background-color: var(--hs-light-blue); color: var(--hs-dark-blue);"><i class="bi bi-briefcase me-1"></i>{{ doc.project.project_name }}</span>
+                                        {% endif %}
+                                        
+                                        <!-- 🛡️ FIX: Added allocated resource name tags -->
+                                        {% for alloc in doc.resources.all %}
+                                            <span class="badge bg-white text-secondary border border-secondary shadow-sm" title="Allocated Resource: {{ alloc.employee.first_name }} {{ alloc.employee.last_name }}">
+                                                <i class="bi bi-person-fill me-1"></i>{{ alloc.employee.first_name }}
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="small text-muted fw-bold">Start: <span class="text-dark fw-normal">{{ doc.start_date|date:"M d, Y"|default:"-" }}</span></div>
+                                    <div class="small {% if doc.status_data.color == 'danger' %}text-danger fw-bold{% else %}text-muted fw-bold{% endif %} mt-1">
+                                        End: 
+                                        {% if doc.is_perpetual %}
+                                            <span class="text-success fw-bold"><i class="bi bi-infinity"></i> Perpetual</span>
+                                        {% else %}
+                                            <span class="text-dark fw-normal">{{ doc.end_date|date:"M d, Y"|default:"-" }}</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <div class="btn-group shadow-sm">
+                                        <button type="button" class="btn btn-light border text-info" onclick="viewJourney({{ doc.id }})" title="View Document Journey"><i class="bi bi-clock-history text-dark"></i></button>
+                                        {% if doc.file %}
+                                            <a href="{{ doc.file.url }}" target="_blank" class="btn btn-light border" title="View Document"><i class="bi bi-file-earmark-pdf text-danger"></i></a>
+                                        {% endif %}
+                                        {% if can_edit %}
+                                            <a href="{% url 'edit_contract' doc.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light border text-primary" title="Edit Metadata"><i class="bi bi-pencil"></i></a>
+                                            <a href="{% url 'renew_contract' doc.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light border text-warning" title="Renew / Replace Contract"><i class="bi bi-arrow-clockwise text-dark"></i></a>
+                                            <button type="button" class="btn btn-light border text-danger" onclick="confirmDelete({{ doc.id }})" title="Delete Document"><i class="bi bi-trash"></i></button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center py-4 text-muted">No documents available.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endwith %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="text-center py-5 text-muted"><h4 class="fw-bold">No Documents Found</h4></div>
+        {% endfor %}
+    {% else %}
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-dark text-white py-3"><h5 class="mb-0 fw-bold"><i class="bi bi-list-ul me-2"></i> Document List</h5></div>
+            <div class="card-body p-0">
+                {% with doc_list=documents %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th class="ps-4">Status</th>
+                                <th>Document Info</th>
+                                <th>Timeline</th>
+                                <th class="text-end pe-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in doc_list %}
+                            <tr>
+                                <td class="ps-4" style="width: 220px;">
+                                    <span class="badge bg-{{ doc.status_data.color }} w-100 py-2 fs-6">{{ doc.status_data.label }}</span>
+                                    <div class="d-flex justify-content-center gap-1 mt-1">
+                                        {% if doc.previous_version %}
+                                            <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;"><i class="bi bi-arrow-repeat"></i> Renewal</span>
+                                        {% endif %}
+                                        {% if doc.parent_document %}
+                                            <span class="badge bg-light text-info border" style="font-size: 0.7rem;"><i class="bi bi-diagram-3"></i> Child</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-dark fs-5 mb-1">{{ doc.title }}</div>
+                                    <div class="d-flex flex-wrap gap-2 mt-1">
+                                        <span class="badge bg-dark border"><i class="bi bi-tag-fill me-1 text-info"></i>{{ doc.document_type.name }}</span>
+                                        {% if doc.document_number %}
+                                        <span class="badge bg-light text-dark border"><i class="bi bi-hash me-1"></i>{{ doc.document_number }}</span>
+                                        {% endif %}
+                                        {% if doc.client %}
+                                        <span class="badge" style="background-color: var(--hs-teal);"><i class="bi bi-building me-1"></i>{{ doc.client.company_name }}</span>
+                                        {% endif %}
+                                        {% if doc.project %}
+                                        <span class="badge" style="background-color: var(--hs-light-blue); color: var(--hs-dark-blue);"><i class="bi bi-briefcase me-1"></i>{{ doc.project.project_name }}</span>
+                                        {% endif %}
+                                        
+                                        <!-- 🛡️ FIX: Added allocated resource name tags -->
+                                        {% for alloc in doc.resources.all %}
+                                            <span class="badge bg-white text-secondary border border-secondary shadow-sm" title="Allocated Resource: {{ alloc.employee.first_name }} {{ alloc.employee.last_name }}">
+                                                <i class="bi bi-person-fill me-1"></i>{{ alloc.employee.first_name }}
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="small text-muted fw-bold">Start: <span class="text-dark fw-normal">{{ doc.start_date|date:"M d, Y"|default:"-" }}</span></div>
+                                    <div class="small {% if doc.status_data.color == 'danger' %}text-danger fw-bold{% else %}text-muted fw-bold{% endif %} mt-1">
+                                        End: 
+                                        {% if doc.is_perpetual %}
+                                            <span class="text-success fw-bold"><i class="bi bi-infinity"></i> Perpetual</span>
+                                        {% else %}
+                                            <span class="text-dark fw-normal">{{ doc.end_date|date:"M d, Y"|default:"-" }}</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <div class="btn-group shadow-sm">
+                                        <button type="button" class="btn btn-light border text-info" onclick="viewJourney({{ doc.id }})" title="View Document Journey"><i class="bi bi-clock-history text-dark"></i></button>
+                                        {% if doc.file %}
+                                            <a href="{{ doc.file.url }}" target="_blank" class="btn btn-light border" title="View Document"><i class="bi bi-file-earmark-pdf text-danger"></i></a>
+                                        {% endif %}
+                                        {% if can_edit %}
+                                            <a href="{% url 'edit_contract' doc.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light border text-primary" title="Edit Metadata"><i class="bi bi-pencil"></i></a>
+                                            <a href="{% url 'renew_contract' doc.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-light border text-warning" title="Renew / Replace Contract"><i class="bi bi-arrow-clockwise text-dark"></i></a>
+                                            <button type="button" class="btn btn-light border text-danger" onclick="confirmDelete({{ doc.id }})" title="Delete Document"><i class="bi bi-trash"></i></button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center py-4 text-muted">No documents available.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endwith %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- ============================================== -->
+<!-- UPLOAD & TAG MODAL -->
+<!-- ============================================== -->
+<div class="modal fade" id="uploadDocModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content shadow-lg border-0">
+            <div class="modal-header text-white" style="background-color: var(--hs-teal);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cloud-upload me-2"></i>Upload Contract & Tag Resources</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" enctype="multipart/form-data" id="contractForm">
+                <div class="modal-body bg-light p-4">
+                    {% csrf_token %}
+                    <input type="hidden" name="resource_group_count" id="resourceGroupCount" value="0">
+                    
+                    <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">1. Document Details</h6>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">Document Type</label>
+                            {{ form.document_type }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">Document / PO Number</label>
+                            {{ form.document_number }}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Title / Reference</label>
+                        {{ form.title }}
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Client (Optional)</label>
+                            {{ form.client }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Project (Optional)</label>
+                            {{ form.project }}
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3 p-3 border rounded" style="background-color: var(--hs-gray-blue);">
+                        <label class="form-label small fw-bold" style="color: var(--hs-dark-blue);"><i class="bi bi-diagram-2 me-1"></i> Link to Parent Document (Hierarchy)</label>
+                        <select name="parent_document_id" id="parentDocSelect" class="form-select select2-filter">
+                            <option value="">-- No Parent (This is a Master Document) --</option>
+                            {% for d in all_docs_raw %}
+                                <option value="{{ d.id }}" data-client="{{ d.client_id|default:'' }}" data-project="{{ d.project_id|default:'' }}">
+                                    {{ d.document_type.name }}: {{ d.title }} ({{ d.client.company_name|default:"No Client" }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted d-block mt-1">Options filter automatically based on selected Client and Project.</small>
+                    </div>
+
+                    <div class="mb-4 p-3 border border-primary rounded bg-white">
+                        <label class="form-label fw-bold small text-primary"><i class="bi bi-file-earmark-pdf me-1"></i>File Upload</label>
+                        {{ form.file }}
+                    </div>
+
+                    <div class="row mb-4 align-items-center">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small text-muted">Start Date</label>
+                            {{ form.start_date }}
+                        </div>
+                        <div class="col-md-4" id="endDateDiv">
+                            <label class="form-label fw-bold small text-danger">End Date (Required)*</label>
+                            {{ form.end_date }}
+                        </div>
+                        <div class="col-md-4 pt-4">
+                            <div class="form-check form-switch fs-5">
+                                {{ form.is_perpetual }}
+                                <label class="form-check-label fs-6 ms-2 text-success fw-bold">Perpetual Contract</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLLAPSIBLE RESOURCE TAGGING ENGINE -->
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3 mt-4">
+                        <h6 class="fw-bold text-dark mb-0">2. Employee Resources (Optional)</h6>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="toggleResourceSection()">
+                            <i class="bi bi-person-plus me-1"></i> Add / Tag Employees
+                        </button>
+                    </div>
+
+                    <div id="resourceAllocationSection" style="display: none;">
+                        <div class="text-end mb-2">
+                            <button type="button" class="btn btn-sm btn-primary" id="addResourceGroupBtn"><i class="bi bi-plus-circle me-1"></i> Add Rate Group</button>
+                        </div>
+                        <div id="resourceGroupsContainer">
+                            <!-- Cloned Groups go here -->
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer bg-white border-top-0">
+                    <button type="submit" class="btn btn-hs-dark px-5 fw-bold">Save & Process Configuration</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================== -->
+<!-- DOCUMENT JOURNEY TIMELINE MODAL -->
+<!-- ============================================== -->
+<div class="modal fade" id="journeyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header text-white" style="background-color: var(--hs-dark-blue);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-clock-history me-2"></i>Document Journey & Lineage</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light" id="journeyModalBody">
+                <div class="text-center py-4"><div class="spinner-border text-primary" role="status"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- HIDDEN TEMPLATE FOR CLONING RESOURCES -->
+<div id="baseResourceTemplate" style="display:none;">
+    <div class="row mb-3 bg-white p-3 rounded border shadow-sm mx-0 resource-group border-start border-4 border-primary position-relative">
+        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 rounded-circle remove-group-btn" style="width: 30px; height: 30px; margin-top: -10px; margin-right: -10px; z-index: 10;"><i class="bi bi-x"></i></button>
+        <div class="row g-3 mb-3">
+            <div class="col-md-8">
+                <label class="small fw-bold text-primary mb-1">Search & Select Employees</label>
+                <div class="custom-multi-select">
+                    <div class="search-header"><input type="text" class="search-input emp-searchbox" placeholder="Type to filter..."></div>
+                    <div class="item-list base-emp-list">
+                        {% for emp in all_employees %}
+                        <label class="list-item d-flex align-items-center mb-0">
+                            <input class="form-check-input me-2 emp-checkbox" type="checkbox" name="group_employees_XXX" value="{{ emp.id }}">
+                            <span class="emp-label-text">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.employee_id }})</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <label class="small fw-bold text-success mb-1">Billing Rate</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-success bg-opacity-10 text-success fw-bold">$</span>
+                    <input type="number" step="0.01" name="group_rate_XXX" class="form-control border-success fw-bold" placeholder="0.00" required>
+                </div>
+            </div>
+        </div>
+        <div class="row g-3 border-top pt-2 mt-1">
+            <div class="col-md-4">
+                <label class="small fw-bold text-muted">Resource Start</label>
+                <input type="date" name="group_start_XXX" class="form-control">
+            </div>
+            <div class="col-md-4" id="groupEndDiv_XXX">
+                <label class="small fw-bold text-danger">Resource End*</label>
+                <input type="date" name="group_end_XXX" id="groupEnd_XXX" class="form-control" required>
+            </div>
+            <div class="col-md-4 pt-4 text-center">
+                <div class="form-check form-switch fs-6 d-inline-block">
+                    <input class="form-check-input grp-perp-check" type="checkbox" name="group_perpetual_XXX" data-target="XXX">
+                    <label class="form-check-label fw-bold text-success ms-1">Perpetual Resource</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    // --- CACHE PARENT DOCS FOR TRUE HIDING ---
+    window.masterParentDocs = $('#parentDocSelect option').clone();
+
+    function filterParentDocs() {
+        const clientId = $('#uploadDocModal select[name="client"]').val();
+        const projectId = $('#uploadDocModal select[name="project"]').val();
+        const currentVal = $('#parentDocSelect').val();
+        
+        $('#parentDocSelect').empty();
+        
+        window.masterParentDocs.each(function() {
+            if ($(this).val() === '') {
+                $('#parentDocSelect').append($(this).clone());
+                return;
+            }
+            const optClient = $(this).attr('data-client');
+            const optProject = $(this).attr('data-project');
+            
+            let show = true;
+            if (clientId && optClient && optClient !== clientId) show = false;
+            if (projectId && optProject && optProject !== projectId) show = false;
+            
+            if (show) {
+                $('#parentDocSelect').append($(this).clone());
+            }
+        });
+        
+        if ($('#parentDocSelect option[value="'+currentVal+'"]').length > 0) {
+            $('#parentDocSelect').val(currentVal);
+        } else {
+            $('#parentDocSelect').val('');
+        }
+        
+        $('#parentDocSelect').select2({ dropdownParent: $('#uploadDocModal'), width: '100%' });
+    }
+
+    // --- RESOURCE ENGINE ---
+    let groupCount = 0;
+    
+    function toggleResourceSection() {
+        const sec = document.getElementById('resourceAllocationSection');
+        if (sec.style.display === 'none') {
+            sec.style.display = 'block';
+            if (groupCount === 0) document.getElementById('addResourceGroupBtn').click();
+        } else {
+            sec.style.display = 'none';
+        }
+    }
+
+    $(document).ready(function() {
+        // Init Standard Form Selects
+        $('#uploadDocModal select[name="client"], #uploadDocModal select[name="project"], #uploadDocModal select[name="document_type"]').select2({
+            dropdownParent: $('#uploadDocModal'), width: '100%'
+        });
+        $('.select2-filter:not(#parentDocSelect)').select2({ width: '100%' });
+
+        $('#uploadDocModal select[name="client"], #uploadDocModal select[name="project"]').on('change', filterParentDocs);
+        filterParentDocs();
+
+        // End Date Toggling
+        const perpetualCheck = document.getElementById("id_is_perpetual");
+        const endDateDiv = document.getElementById("endDateDiv");
+        const endDateInput = document.getElementById("id_end_date");
+
+        function toggleEndDate() {
+            if (perpetualCheck && perpetualCheck.checked) {
+                endDateDiv.style.opacity = "0.4";
+                if(endDateInput) { endDateInput.value = ""; endDateInput.readOnly = true; endDateInput.required = false; }
+            } else if(perpetualCheck) {
+                endDateDiv.style.opacity = "1";
+                if(endDateInput) { endDateInput.readOnly = false; endDateInput.required = true; }
+            }
+        }
+        if (perpetualCheck) {
+            perpetualCheck.addEventListener("change", toggleEndDate);
+            toggleEndDate(); 
+        }
+
+        // --- DYNAMIC RESOURCE CLONING ---
+        $('#addResourceGroupBtn').click(function(e) {
+            e.preventDefault();
+            groupCount++;
+            $('#resourceGroupCount').val(groupCount);
+            
+            let html = $('#baseResourceTemplate').html();
+            html = html.replace(/XXX/g, groupCount);
+            $('#resourceGroupsContainer').append(html);
+        });
+
+        $('#resourceGroupsContainer').on('click', '.remove-group-btn', function() {
+            $(this).closest('.resource-group').remove();
+        });
+
+        // Searchable Employees Array
+        $(document).on('input', '.emp-searchbox', function() {
+            const searchTerm = $(this).val().toLowerCase().trim();
+            $(this).closest('.custom-multi-select').find('.list-item').each(function() {
+                const labelText = $(this).find('.emp-label-text').text().toLowerCase();
+                if (labelText.includes(searchTerm)) {
+                    $(this).removeClass('d-none').addClass('d-flex');
+                } else {
+                    $(this).removeClass('d-flex').addClass('d-none');
+                }
+            });
+        });
+
+        $('#resourceGroupsContainer').on('change', '.grp-perp-check', function() {
+            const targetId = $(this).attr('data-target');
+            const endInput = $(`#groupEnd_${targetId}`);
+            if ($(this).is(':checked')) {
+                $(`#groupEndDiv_${targetId}`).css('opacity', '0.4');
+                endInput.val('').prop('readonly', true).prop('required', false);
+            } else {
+                $(`#groupEndDiv_${targetId}`).css('opacity', '1');
+                endInput.prop('readonly', false).prop('required', true);
+            }
+        });
+    });
+
+    function confirmDelete(id) {
+        if(confirm("Permanently delete this document and sever its history?")) {
+            const form = document.createElement("form"); form.method = "POST";
+            form.action = "{% url 'delete_contract' 0 %}".replace('0', id);
+            const csrf = document.createElement("input"); csrf.type = "hidden"; csrf.name = "csrfmiddlewaretoken"; csrf.value = "{{ csrf_token }}";
+            form.appendChild(csrf); document.body.appendChild(form); form.submit();
+        }
+    }
+
+    function viewJourney(id) {
+        document.getElementById('journeyModalBody').innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+        new bootstrap.Modal(document.getElementById('journeyModal')).show();
+        fetch(`/contracts/journey/${id}/`).then(res => res.json()).then(data => {
+            if(data.journey.length > 0) {
+                let html = '<div class="timeline-container">';
+                data.journey.forEach(doc => {
+                    html += `
+                    <div class="timeline-item">
+                        <div class="timeline-node"></div>
+                        <div class="card shadow-sm border-0">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between">
+                                    <h6 class="fw-bold mb-1" style="color: var(--hs-dark-blue);">${doc.type}: ${doc.title}</h6>
+                                    <span class="badge bg-${doc.color}">${doc.status}</span>
+                                </div>
+                                <p class="small text-muted mb-2"><i class="bi bi-hash"></i> Ref: ${doc.number}</p>
+                                <div class="small fw-bold mb-2 p-2 rounded bg-light"><i class="bi bi-diagram-3"></i> ${doc.relation}</div>
+                                <div class="d-flex justify-content-between align-items-center mt-2">
+                                    <small class="text-muted"><b>Valid:</b> ${doc.start} to ${doc.end}</small>
+                                    ${doc.url !== '#' ? `<a href="${doc.url}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-pdf"></i> View File</a>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                });
+                document.getElementById('journeyModalBody').innerHTML = html + '</div>';
+            }
+        });
+    }
+</script>
+{% endblock %}

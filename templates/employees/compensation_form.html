@@ -1,0 +1,474 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Design System Palette Matching Rules */
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070; --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; --hs-white: #FFFFFF;
+    }
+</style>
+
+<div class="container mt-4 mb-5" style="max-width: 1000px;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-0" style="color: var(--hs-dark-blue);"><i class="bi bi-sliders me-2" style="color: var(--hs-light-blue);"></i> Salary Components</h3>
+            <span class="text-muted">{{ employee.first_name }} {{ employee.last_name }} ({{ employee.employee_id }})</span>
+        </div>
+        <div class="btn-group">
+            <!-- 🛡️ FIX: Unlocked Apply Template button and bound to Modal trigger -->
+            <button type="button" class="btn btn-outline-info shadow-sm" data-bs-toggle="modal" data-bs-target="#applyTemplateModal">
+                <i class="bi bi-magic me-1"></i> Apply Template
+            </button>
+            <a href="{% url 'employee_edit' employee.id %}" class="btn btn-outline-secondary shadow-sm">
+                <i class="bi bi-arrow-left"></i> Back to Profile
+            </a>
+        </div>
+    </div>
+
+    <!-- 📊 PERMANENT PANELS: Take Home & Net Income Consolidated Aggregations Header Card -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100" style="background-color: #f4fcfa; border-left: 4px solid var(--hs-green) !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase fw-bold text-muted small d-block mb-1">Total Fixed Earnings</small>
+                    <h4 class="fw-bold mb-0 text-success money-format" data-currency="{{ profile.currency }}" data-value="{{ total_earnings }}"></h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100" style="background-color: #fff5f5; border-left: 4px solid #dc3545 !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase fw-bold text-muted small d-block mb-1">Total Profile Deductions</small>
+                    <h4 class="fw-bold mb-0 text-danger money-format" data-currency="{{ profile.currency }}" data-value="{{ total_deductions }}"></h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 h-100 text-white shadow" style="background-color: var(--hs-dark-blue); border-left: 4px solid var(--hs-light-blue) !important;">
+                <div class="card-body py-3">
+                    <small class="text-uppercase fw-bold text-white-50 small d-block mb-1">⭐ NET TAKE HOME INCOME</small>
+                    <h4 class="fw-bold mb-0 text-white money-format" data-currency="{{ profile.currency }}" data-value="{{ net_take_home }}"></h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <form method="POST" id="profileUpdateForm">
+        {% csrf_token %}
+        <input type="hidden" name="update_profile" value="1">
+        
+        <div class="card shadow border-0 mb-4">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3" style="background-color: var(--hs-dark-blue) !important;">
+                <span class="fw-bold fs-5">Total Monthly CTC</span>
+                <div class="input-group input-group-sm" style="width: 250px;">
+                    <span class="input-group-text bg-white fw-bold">{{ profile.currency }}</span>
+                    <input type="number" step="any" name="base_rate" class="form-control fw-bold text-success" value="{{ profile.base_rate|floatformat:2 }}">
+                    <span class="input-group-text bg-white">/ mo</span>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light text-muted small">
+                        <tr>
+                            <th class="ps-4">Component</th>
+                            <th>Calculation Rule</th>
+                            <th style="width: 160px;">Depends On</th>
+                            <th style="width: 130px;">% or Value</th>
+                            <th class="text-end">Calc. Monthly</th>
+                            <th class="text-end pe-4">Annual</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for comp in components %}
+                        <tr>
+                            <td class="ps-4 fw-bold text-dark">
+                                {{ comp.component.name }}<br>
+                                {% if comp.component.component_type == 'EARNING' %}
+                                    <small class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 0.65rem;">Earning</small>
+                                {% elif comp.component.component_type == 'DEDUCTION' %}
+                                    <small class="badge bg-danger bg-opacity-10 text-danger border border-danger" style="font-size: 0.65rem;">Pre-Net Deduction</small>
+                                {% elif comp.component.component_type == 'DEDUCTION_POST' %}
+                                    <small class="badge bg-warning bg-opacity-10 text-warning border border-warning" style="font-size: 0.65rem;">Post-Net Deduction</small>
+                                {% endif %}
+                            </td>
+                            
+                            <td>
+                                <select name="calc_type_{{ comp.id }}" class="form-select form-select-sm calc-rule-select" data-id="{{ comp.id }}">
+                                    <option value="PERCENTAGE_CTC" {% if comp.calculation_type == 'PERCENTAGE_CTC' %} selected {% endif %}>% of Total CTC</option>
+                                    <option value="PERCENTAGE_COMP" {% if comp.calculation_type == 'PERCENTAGE_COMP' %} selected {% endif %}>% of Component</option>
+                                    <option value="FIXED" {% if comp.calculation_type == 'FIXED' %} selected {% endif %}>Fixed Value</option>
+                                </select>
+                            </td>
+
+                            <td>
+                                <select name="dep_{{ comp.id }}" id="dep_{{ comp.id }}" class="form-select form-select-sm" 
+                                        style="{% if comp.calculation_type != 'PERCENTAGE_COMP' %}display: none;{% endif %}">
+                                    <option value="">-- Select Parent --</option>
+                                    {% for parent in components %}
+                                        {% if parent.id != comp.id %}
+                                            <option value="{{ parent.id }}" {% if comp.depends_on_id == parent.id %} selected {% endif %}>{{ parent.component.name }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                                <span id="dep_placeholder_{{ comp.id }}" class="text-muted small" style="{% if comp.calculation_type == 'PERCENTAGE_COMP' %}display: none;{% endif %}">N/A</span>
+                            </td>
+                            
+                            <td>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" step="any" name="val_{{ comp.id }}" class="form-control" 
+                                           value="{% if 'PERCENTAGE' in comp.calculation_type %}{{ comp.percentage_value|floatformat:2 }}{% else %}{{ comp.monthly_amount|floatformat:2 }}{% endif %}">
+                                </div>
+                            </td>
+                            
+                            <td class="text-end fw-bold text-muted bg-light money-format" data-currency="{{ profile.currency }}" data-value="{{ comp.monthly_amount }}"></td>
+                            <td class="text-end text-muted bg-light pe-4 money-format" data-currency="{{ profile.currency }}" data-value="{{ comp.annual_amount }}"></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i>No components mapped yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    
+                    {% if components %}
+                    <tfoot class="table-light fw-bold border-top border-2 border-secondary">
+                        <tr>
+                            <td colspan="4" class="text-end ps-4 text-secondary small py-2">TOTAL FIXED MONTHLY EARNINGS:</td>
+                            <td class="text-end text-success py-2 money-format" data-currency="{{ profile.currency }}" data-value="{{ total_earnings }}"></td>
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end ps-4 text-secondary small py-2">TOTAL MONTHLY DEDUCTIONS (PRE-NET):</td>
+                            <td class="text-end text-danger py-2 money-format" data-currency="{{ profile.currency }}" data-value="{{ total_deductions }}"></td>
+                            <td></td>
+                        </tr>
+                        <tr class="table-dark text-white font-monospace" style="background-color: var(--hs-teal) !important;">
+                            <td colspan="4" class="text-end ps-4 py-3 text-uppercase fs-6">Calculated Net Income (Take Home):</td>
+                            <td class="text-end text-white py-3 fs-5 money-format" data-currency="{{ profile.currency }}" data-value="{{ net_take_home }}"></td>
+                            <td class="text-end pe-4 py-3 small text-white-50 align-bottom money-format" data-currency="{{ profile.currency }}" data-value="{{ net_take_home_annual }}"></td>
+                        </tr>
+                        {% if total_post_deductions > 0 %}
+                        <tr>
+                            <td colspan="4" class="text-end ps-4 text-secondary small py-2">POST-NET / EMPLOYER DEDUCTIONS (DOES NOT AFFECT TAKE HOME):</td>
+                            <td class="text-end text-warning py-2 money-format" data-currency="{{ profile.currency }}" data-value="{{ total_post_deductions }}"></td>
+                            <td></td>
+                        </tr>
+                        {% endif %}
+                    </tfoot>
+                    {% endif %}
+                </table>
+                
+                {% if components %}
+                <div class="p-3 bg-light border-top">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="form-check form-switch mt-1">
+                                <input class="form-check-input" type="checkbox" role="switch" name="log_as_appraisal" id="logAppraisal" value="1">
+                                <label class="form-check-label fw-bold small ms-1 text-warning" for="logAppraisal">
+                                    <i class="bi bi-graph-up-arrow me-1"></i> Log Compensation Changes as Formal Appraisal / Hike
+                                </label>
+                            </div>
+                            <div id="appraisalCommentsDiv" style="display: none;" class="mt-2">
+                                <input type="text" name="appraisal_comments" class="form-control form-control-sm" style="width: 350px;" placeholder="Appraisal Comments (e.g. FY26 Promotion)">
+                            </div>
+                            <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">If unchecked, any changes made here will be treated as an administrative correction.</small>
+                        </div>
+                        <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm">
+                            <i class="bi bi-save me-1"></i> Save Changes & Execute Math
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+                
+            </div>
+        </div>
+    </form>
+
+    {% if components %}
+    <div class="card shadow-sm border-0 mb-4 bg-light">
+        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+            <span class="small text-muted fw-bold">Remove a Component from Profile:</span>
+            <form method="POST" class="d-flex gap-2 m-0" onsubmit="return confirm('Remove this component from THIS employee? Note: If other components depend on this, their math will break until you reassign them.');">
+                {% csrf_token %}
+                <select name="delete_comp" class="form-select form-select-sm" style="width: 200px;" required>
+                    <option value="" disabled selected>-- Select to Remove --</option>
+                    {% for comp in components %}
+                        <option value="{{ comp.id }}">{{ comp.component.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-primary border-top border-4">
+        <div class="card-header bg-white fw-bold py-3 d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-plus-circle text-primary me-2"></i> Attach Component to Profile</span>
+            <div>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#createMasterModal">
+                    Create Missing Master Component
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger ms-2" data-bs-toggle="modal" data-bs-target="#manageMasterModal">
+                    Manage Master DB
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if masters %}
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="add_comp" value="1">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Master Component</label>
+                            <select name="master_id" class="form-select" required>
+                                <option value="" disabled selected>-- Select --</option>
+                                {% for master in masters %}
+                                    <option value="{{ master.id }}">{{ master.name }} ({{ master.get_component_type_display }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Calculation Rule</label>
+                            <select name="calculation_type" id="newCalcType" class="form-select" required>
+                                <option value="PERCENTAGE_CTC">% of Total CTC</option>
+                                <option value="PERCENTAGE_COMP">% of Component</option>
+                                <option value="FIXED">Fixed Flat Amount</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3" id="newDepDiv">
+                            <label class="form-label small fw-bold">Depends On</label>
+                            <select name="depends_on" id="newDepSelect" class="form-select" disabled>
+                                <option value="">-- Select Parent --</option>
+                                {% for comp in components %}
+                                    <option value="{{ comp.id }}">{{ comp.component.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold" id="newValLabel">Percentage (%)</label>
+                            <input type="number" step="any" name="amount_val" class="form-control" placeholder="e.g. 12.50" required>
+                        </div>
+                    </div>
+                    <div class="text-end mt-4">
+                        <button type="submit" class="btn btn-primary fw-bold px-4">Attach to Profile</button>
+                    </div>
+                </form>
+            {% else %}
+                <div class="alert alert-success d-flex align-items-center mb-0" role="alert">
+                    <i class="bi bi-check-circle-fill me-3 fs-4"></i>
+                    <div>
+                        <strong>All Components Assigned</strong><br>
+                        Every available component in the master database is attached. Click "Create Missing Master Component" above if you need a new one.
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- APPLY TEMPLATE / CLONE MODAL -->
+<div class="modal fade" id="applyTemplateModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header text-white" style="background-color: var(--hs-light-blue);">
+                <h5 class="modal-title text-dark fw-bold"><i class="bi bi-magic me-2"></i>Apply Salary Template</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="apply_template" value="1">
+                <div class="modal-body">
+                    <div class="alert alert-warning small fw-bold">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> WARNING: This action will completely erase the current employee's salary component breakdown and replace it with a clone of the selected employee's structure.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Copy Salary Structure From:</label>
+                        <select name="source_employee_id" class="form-select" required>
+                            <option value="" disabled selected>-- Select an Active Employee --</option>
+                            {% for other in other_employees %}
+                                <option value="{{ other.id }}">{{ other.first_name }} {{ other.last_name }} ({{ other.employee_id }})</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted mt-2 d-block">The mathematical rules (percentages and dependencies) will be copied and instantly executed against the current employee's Base CTC.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-danger w-100 fw-bold" onclick="return confirm('Are you absolutely sure you want to overwrite this profile?');">Clone Structure & Execute Math</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<!-- CREATE MASTER MODAL -->
+<div class="modal fade" id="createMasterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Create Master Component</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="create_master_comp" value="1">
+                <div class="modal-body">
+                    <div class="alert alert-info small">
+                        This creates a reusable category in the database (e.g. "Internet Allowance") that can be mapped to any employee.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Component Name</label>
+                        <input type="text" name="new_comp_name" class="form-control text-uppercase" required placeholder="e.g. MEDICAL ALLOWANCE">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Type</label>
+                        <select name="new_comp_type" id="newMasterTypeSelect" class="form-select" required>
+                            <option value="EARNING">Earning (Addition to Pay)</option>
+                            <option value="DEDUCTION">Deduction (Subtraction from Pay)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3 mt-3" id="deductionTimingDiv" style="display: none; background-color: #fff4ed; padding: 10px; border-radius: 5px; border: 1px solid var(--hs-orange);">
+                        <label class="form-label fw-bold text-dark mb-1">Deduction Timing <span class="text-danger">*</span></label>
+                        <select name="deduction_timing" class="form-select form-select-sm">
+                            <option value="PRE">Pre-Net (Reduces Take Home Pay)</option>
+                            <option value="POST">Post-Net / Employer Contribution (Does NOT reduce Take Home Pay)</option>
+                        </select>
+                        <small class="text-muted" style="font-size: 0.7rem;">Use 'Post-Net' for CTC components like Gratuity or Employer PF that don't shrink the actual paycheck.</small>
+                    </div>
+
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">Save to Master DB</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MANAGE MASTER MODAL (DELETE GLOBAL) -->
+<div class="modal fade" id="manageMasterModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content border-danger border-2">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-trash3 me-2"></i> Manage Master DB Components</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="alert alert-warning m-0 rounded-0 border-0 border-bottom small fw-bold">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i> You cannot delete a master component if ANY employee is actively using it. You must detach it from their profile first.
+                </div>
+                <ul class="list-group list-group-flush" style="max-height: 400px; overflow-y: auto;">
+                    {% for master in all_masters %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <div>
+                                <span class="fw-bold">{{ master.name }}</span><br>
+                                <span class="badge bg-secondary" style="font-size: 0.65rem;">{{ master.get_component_type_display }}</span>
+                            </div>
+                            <form method="POST" class="m-0" onsubmit="return confirm('WARNING: Are you absolutely sure you want to permanently delete this master component globally?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="delete_master_comp" value="{{ master.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger border-0"><i class="bi bi-trash fs-5"></i></button>
+                            </form>
+                        </li>
+                    {% empty %}
+                        <li class="list-group-item text-center text-muted py-4">No master components exist in the database.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        
+        // --- INDIAN CURRENCY ENGINE ---
+        const formatIndianCurrency = (amount, currencyCode) => {
+            let val = parseFloat(amount);
+            if (isNaN(val)) return amount;
+            
+            currencyCode = (currencyCode || 'INR').toUpperCase();
+            
+            if (currencyCode === 'INR' || currencyCode === 'RUPEES') {
+                return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(val);
+            } else {
+                return currencyCode + ' ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(val);
+            }
+        };
+
+        document.querySelectorAll('.money-format').forEach(el => {
+            let val = el.getAttribute('data-value');
+            let cur = el.getAttribute('data-currency') || '{{ profile.currency }}';
+            el.innerText = formatIndianCurrency(val, cur);
+        });
+
+        const appToggle = document.getElementById('logAppraisal');
+        if (appToggle) {
+            appToggle.addEventListener('change', (e) => {
+                document.getElementById('appraisalCommentsDiv').style.display = e.target.checked ? 'block' : 'none';
+            });
+        }
+
+        const newMasterTypeSelect = document.getElementById('newMasterTypeSelect');
+        const dedTimingDiv = document.getElementById('deductionTimingDiv');
+        
+        if (newMasterTypeSelect && dedTimingDiv) {
+            newMasterTypeSelect.addEventListener('change', function() {
+                if (this.value === 'DEDUCTION') {
+                    dedTimingDiv.style.display = 'block';
+                } else {
+                    dedTimingDiv.style.display = 'none';
+                }
+            });
+        }
+
+        const newCalcType = document.getElementById('newCalcType');
+        const newDepSelect = document.getElementById('newDepSelect');
+        const newValLabel = document.getElementById('newValLabel');
+
+        if (newCalcType && newDepSelect) {
+            function updateFormState() {
+                if (newCalcType.value === 'PERCENTAGE_COMP') {
+                    newDepSelect.disabled = false;
+                    newDepSelect.required = true;
+                    newValLabel.innerText = 'Percentage (%)';
+                } else if (newCalcType.value === 'PERCENTAGE_CTC') {
+                    newDepSelect.disabled = true;
+                    newDepSelect.required = false;
+                    newDepSelect.value = ""; 
+                    newValLabel.innerText = 'Percentage (%)';
+                } else {
+                    newDepSelect.disabled = true;
+                    newDepSelect.required = false;
+                    newDepSelect.value = ""; 
+                    newValLabel.innerText = 'Fixed Monthly Value';
+                }
+            }
+            
+            newCalcType.addEventListener('change', updateFormState);
+            updateFormState();
+        }
+
+        document.querySelectorAll('.calc-rule-select').forEach(select => {
+            select.addEventListener('change', function() {
+                const id = this.getAttribute('data-id');
+                const depSelect = document.getElementById(`dep_${id}`);
+                const depPlaceholder = document.getElementById(`dep_placeholder_${id}`);
+
+                if (this.value === 'PERCENTAGE_COMP') {
+                    depSelect.style.display = 'inline-block';
+                    depPlaceholder.style.display = 'none';
+                } else {
+                    depSelect.style.display = 'none';
+                    depPlaceholder.style.display = 'inline-block';
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

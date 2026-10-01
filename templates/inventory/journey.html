@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid" style="max-width: 900px;">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="{% url 'inventory:dashboard' %}" class="text-decoration-none text-muted small"><i class="bi bi-arrow-left"></i> Back to Inventory</a>
+            <h2 class="fw-bold mt-1" style="color: var(--nav-bg);">Asset Journey: {{ asset.asset_tag }}</h2>
+            <p class="text-muted">{{ asset.asset_type.name }} | Current Status: <span class="badge bg-primary">{{ asset.get_status_display }}</span></p>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold">Asset Specifications</h6></div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-3">
+                {% for key, val in asset.custom_attributes.items %}
+                    <div class="border rounded px-3 py-2 bg-light">
+                        <span class="text-muted small d-block" style="font-size: 0.75rem;">{{ key|capfirst }}</span>
+                        <span class="fw-bold">{{ val }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <h5 class="fw-bold mb-3 mt-5 text-primary"><i class="bi bi-clock-history"></i> Historical Timeline</h5>
+    
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <ul class="list-group list-group-flush">
+                {% for log in logs %}
+                <li class="list-group-item p-4">
+                    <div class="d-flex w-100 justify-content-between mb-1">
+                        <h6 class="fw-bold mb-0">
+                            {% if log.action == 'ASSIGNED' %}<i class="bi bi-person-check text-primary me-2"></i>
+                            {% elif log.action == 'RETURNED_GOOD' %}<i class="bi bi-box-arrow-in-left text-success me-2"></i>
+                            {% elif log.action == 'REPORTED_FAULTY' %}<i class="bi bi-tools text-danger me-2"></i>
+                            {% elif log.action == 'REPAIRED' %}<i class="bi bi-wrench-adjustable-circle text-success me-2"></i>
+                            {% else %}<i class="bi bi-circle text-secondary me-2"></i>{% endif %}
+                            {{ log.get_action_display }}
+                        </h6>
+                        <small class="text-muted fw-bold">{{ log.timestamp|date:"d M Y, h:i A" }}</small>
+                    </div>
+                    
+                    <p class="mb-1 text-muted" style="margin-left: 28px;">{{ log.notes|default:"No notes provided." }}</p>
+                    <small class="text-muted" style="margin-left: 28px;">
+                        <i class="bi bi-person text-secondary"></i> Logged by: {{ log.logged_by.first_name|default:"System" }}
+                    </small>
+                </li>
+                {% empty %}
+                <li class="list-group-item text-center py-5 text-muted">No timeline data available for this asset.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,313 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+    /* Clean, uniform color for all active radio buttons */
+    .agency-radio {
+        cursor: pointer;
+        width: 1.2em;
+        height: 1.2em;
+    }
+    .agency-radio:checked {
+        background-color: #2DBFF9 !important;
+        border-color: #2DBFF9 !important;
+    }
+    /* Hover effect for interactive icons */
+    .toggle-icon {
+        cursor: pointer;
+        transition: color 0.2s;
+    }
+    .toggle-icon:hover {
+        color: #2DBFF9 !important;
+    }
+    
+    /* Select2 Bootstrap 5 Integration overrides */
+    .select2-container .select2-selection--single {
+        height: 38px;
+        border: 1px solid #ced4da;
+        border-radius: 0.375rem;
+        padding: 5px 10px;
+        background-color: #ffffff;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+    }
+    .border-primary + .select2-container .select2-selection--single {
+        border-color: #2DBFF9;
+    }
+    
+    /* System Table Highlight Sub-Panels */
+    .sub-module-row {
+        background-color: #F8FAFC;
+    }
+    .category-header-row {
+        letter-spacing: 1px;
+        background-color: #E8F0F2;
+    }
+</style>
+
+<div class="container-fluid">
+    <div class="row mb-4 align-items-center">
+        <div class="col">
+            <h2 class="fw-bold mb-0 text-dark"><i class="bi bi-shield-lock text-primary"></i> Granular Access Control</h2>
+            <p class="text-muted">Manage explicit permissions, roles, and system logins for this agency.</p>
+        </div>
+        <div class="col-auto d-flex gap-2">
+            <a href="{% url 'home' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Back to Dashboard
+            </a>
+            <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#newUserModal">
+                <i class="bi bi-person-plus-fill"></i> Create System Login
+            </button>
+        </div>
+    </div>
+
+    <form method="GET" class="mb-4" id="targetUserForm">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body" style="background-color: #E8F0F2;">
+                <label class="form-label fw-bold text-dark small">1. Select Target User</label>
+                
+                <div class="input-group">
+                    <select name="user_id" id="targetUserSelect" class="form-select border-primary searchable-select">
+                        <option value="">-- Choose User to Manage --</option>
+                        {% for u in users %}
+                            <option value="{{ u.id }}" {% if selected_user and selected_user.id == u.id %}selected{% endif %}>
+                                {{ u.first_name }} {{ u.last_name }} ({{ u.username }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn text-white fw-bold px-4" style="background-color: #2DBFF9; border-color: #2DBFF9;">
+                        <i class="bi bi-person-gear"></i> Load Permissions Matrix
+                    </button>
+                </div>
+                <div class="form-text mt-2 text-muted">
+                    <i class="bi bi-info-circle"></i> Select a user and click <strong>Load Permissions Matrix</strong> if the page does not refresh automatically.
+                </div>
+            </div>
+        </div>
+    </form>
+
+    {% if selected_user %}
+    <form method="POST" id="permissionsMatrixForm">
+        {% csrf_token %}
+        <input type="hidden" name="user_id" value="{{ selected_user.id }}">
+        
+        <div class="card border-0 shadow-sm mb-3" style="background-color: #E8F0F2;">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <label class="form-label fw-bold text-dark small mb-0"><i class="bi bi-files"></i> Clone Template</label>
+                    <div class="text-muted small">Copy permissions from another user.</div>
+                </div>
+                <div class="d-flex gap-2 align-items-center">
+                    <div style="width: 300px;">
+                        <select name="clone_from_user_id" class="form-select form-select-sm searchable-select">
+                            <option value="">-- Select user to copy FROM --</option>
+                            {% for u in users %}
+                                {% if u.id != selected_user.id %}
+                                    <option value="{{ u.id }}">{{ u.username }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" name="clone_permissions" class="btn fw-bold btn-sm" style="background-color: #F95C15; border-color: #F95C15; color: #ffffff;">Apply Template</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body bg-light">
+                <label class="form-label fw-bold text-dark small">2. Link to HR Profile</label>
+                <select name="employee_id" class="form-select searchable-select">
+                    <option value="">-- No linked employee --</option>
+                    {% for emp in unlinked_employees %}
+                        <option value="{{ emp.id }}" {% if linked_employee and linked_employee.id == emp.id %}selected{% endif %}>
+                            {{ emp.first_name }} {{ emp.last_name }} ({{ emp.designation }})
+                        </option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Linking to an HR profile allows the system to determine their manager and project visibility.</div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <label class="form-label fw-bold text-dark small mb-3">3. Data Visibility Scope</label>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="globalAdminSwitch" name="is_global_admin" {% if is_global_admin %}checked{% endif %}>
+                    <label class="form-check-label fw-bold" style="color: #2DBFF9;" for="globalAdminSwitch">Global Access (Tenant Admin)</label>
+                </div>
+                <div class="form-text text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> Warning: Enabling this overrides all explicit module rights below and grants full access to the entire agency.</div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-5">
+            <div class="card-header text-white fw-bold py-3" style="background-color: #072942;">
+                4. Explicit Module & Function Rights
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 40%">Module / Sub-Panel Components</th>
+                            <th class="text-center text-muted"><i class="bi bi-slash-circle"></i> None</th>
+                            <th class="text-center text-muted"><i class="bi bi-eye"></i> View</th>
+                            <th class="text-center text-muted"><i class="bi bi-pencil"></i> Edit</th>
+                            <th class="text-center text-muted"><i class="bi bi-exclamation-triangle"></i> Full</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for category in ui_modules %}
+                            <tr>
+                                <td colspan="5" class="fw-bold text-muted small text-uppercase pt-4 pb-2 category-header-row">
+                                    {{ category.category_name }}
+                                </td>
+                            </tr>
+                            {% for mod in category.modules %}
+                                <tr>
+                                    <td class="fw-bold text-dark">
+                                        {% if mod.sub_modules %}
+                                            <i class="bi bi-plus-square text-secondary me-2 toggle-icon" onclick="toggleSubModules('{{ mod.field_name }}', this)" title="Expand/Collapse Subcomponents"></i>
+                                        {% else %}
+                                            <i class="bi bi-square text-transparent me-2" style="opacity: 0;"></i>
+                                        {% endif %}
+                                        {{ mod.name }}
+                                    </td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio parent-radio" name="{{ mod.field_name }}" value="none" data-module="{{ mod.field_name }}" {% if mod.level == 'none' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio parent-radio" name="{{ mod.field_name }}" value="view" data-module="{{ mod.field_name }}" {% if mod.level == 'view' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio parent-radio" name="{{ mod.field_name }}" value="edit" data-module="{{ mod.field_name }}" {% if mod.level == 'edit' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio parent-radio" name="{{ mod.field_name }}" value="full" data-module="{{ mod.field_name }}" {% if mod.level == 'full' %}checked{% endif %}></td>
+                                </tr>
+                                
+                                {% for sub in mod.sub_modules %}
+                                <tr class="sub-module-row-{{ mod.field_name }} sub-module-row" style="display: none;">
+                                    <td class="text-secondary" style="padding-left: 45px; font-size: 0.95rem;">
+                                        <i class="bi bi-arrow-return-right me-2 text-muted small"></i>{{ sub.name }}
+                                    </td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio child-radio" name="{{ sub.field_name }}" value="none" data-parent="{{ mod.field_name }}" {% if sub.level == 'none' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio child-radio" name="{{ sub.field_name }}" value="view" data-parent="{{ mod.field_name }}" {% if sub.level == 'view' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio child-radio" name="{{ sub.field_name }}" value="edit" data-parent="{{ mod.field_name }}" {% if sub.level == 'edit' %}checked{% endif %}></td>
+                                    <td class="text-center"><input type="radio" class="form-check-input agency-radio child-radio" name="{{ sub.field_name }}" value="full" data-parent="{{ mod.field_name }}" {% if sub.level == 'full' %}checked{% endif %}></td>
+                                </tr>
+                                {% endfor %}
+                                
+                            {% endfor %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer bg-white text-end py-3">
+                <button type="submit" name="save_permissions" class="btn fw-bold px-4 text-white" style="background-color: #2DBFF9; border-color: #2DBFF9;"><i class="bi bi-shield-check"></i> Save Explicit Permissions</button>
+            </div>
+        </div>
+    </form>
+    {% endif %}
+</div>
+
+<div class="modal fade" id="newUserModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="POST">
+                {% csrf_token %}
+                <div class="modal-header bg-light border-0">
+                    <h5 class="modal-title fw-bold text-dark">Create New System Login</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Username</label>
+                        <input type="text" name="new_username" class="form-control" required placeholder="e.g., gaurav.manager">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Email</label>
+                        <input type="email" name="new_email" class="form-control" placeholder="gaurav@agency.com">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Temporary Password</label>
+                        <input type="password" name="new_password" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Link to HR Record (Optional)</label>
+                        <select name="link_emp_id" class="form-select searchable-modal-select">
+                            <option value="">-- Do not link yet --</option>
+                            {% for emp in unlinked_employees %}
+                                <option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" name="create_new_user" class="btn text-white fw-bold" style="background-color: #2DBFF9;">Create User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    $(document).ready(function() {
+        // Initialize Select2 configurations on explicit selector structures
+        $('.searchable-select').select2({
+            width: '100%',
+            placeholder: "Search..."
+        });
+
+        $('.searchable-modal-select').select2({
+            dropdownParent: $('#newUserModal'),
+            width: '100%',
+            placeholder: "Search HR records..."
+        });
+
+        // Trigger safe auto-submit parameters upon user switch selection (Hardened listener)
+        $('#targetUserSelect').on('change', function (e) {
+            if ($(this).val() !== "") {
+                document.getElementById('targetUserForm').submit();
+            }
+        });
+        
+        // Dynamic Cascading Selection Logic: Cascades parent setting downward to module subcategories unless overridden
+        document.querySelectorAll('.parent-radio').forEach(function(parentRadio) {
+            parentRadio.addEventListener('change', function() {
+                if (this.checked) {
+                    const moduleName = this.getAttribute('data-module');
+                    const permissionLevel = this.value;
+                    
+                    const childRadios = document.querySelectorAll('.child-radio[data-parent="' + moduleName + '"][value="' + permissionLevel + '"]');
+                    childRadios.forEach(function(child) {
+                        child.checked = true;
+                    });
+                }
+            });
+        });
+    });
+
+    // Expand/Collapse View Engine Implementation for Sub-Module Structural Rows
+    function toggleSubModules(moduleName, iconElement) {
+        const subRows = document.querySelectorAll('.sub-module-row-' + moduleName);
+        let isCurrentlyHidden = false;
+
+        subRows.forEach(row => {
+            if (row.style.display === 'none') {
+                row.style.display = 'table-row';
+                isCurrentlyHidden = false;
+            } else {
+                row.style.display = 'none';
+                isCurrentlyHidden = true;
+            }
+        });
+
+        if (isCurrentlyHidden) {
+            iconElement.classList.remove('bi-dash-square');
+            iconElement.classList.add('bi-plus-square');
+        } else {
+            iconElement.classList.remove('bi-plus-square');
+            iconElement.classList.add('bi-dash-square');
+        }
+    }
+</script>
+
+{% endblock %}

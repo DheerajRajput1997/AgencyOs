@@ -1,0 +1,103 @@
+<div class="modal fade" id="emailModal-{{ modal_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content border-0 shadow-lg">
+            <form method="POST" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="{{ target_action }}" value="1">
+                
+                <div class="modal-header bg-{{ color }} text-{{ text_color }}">
+                    <h5 class="modal-title fw-bold"><i class="bi {{ icon }} me-2"></i>{{ title }}</h5>
+                    <button type="button" class="btn-close {% if text_color == 'white' %}btn-close-white{% endif %}" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body bg-light">
+                    
+                    {% if require_upload %}
+                        <div class="mb-4 border border-success rounded p-3 bg-success bg-opacity-10">
+                            <label class="small fw-bold text-success text-dark"><i class="bi bi-cloud-upload me-1"></i>1. Upload Generated Invoice (PDF)*</label>
+                            <input type="file" name="final_invoice_file" class="form-control border-success mt-2" accept=".pdf" required>
+                            <small class="text-muted d-block mt-1">This file will be attached to the email and permanently saved to the Vault.</small>
+                        </div>
+                    {% endif %}
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="small fw-bold text-muted">To:</label>
+                            <input type="email" name="email_to" class="form-control form-control-sm border-{{ color }}" value="{{ to_email }}" placeholder="Enter primary recipient email..." required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="small fw-bold text-muted">Cc (Comma Separated):</label>
+                            <input type="text" name="email_cc" class="form-control form-control-sm" value="{{ cc_email }}" placeholder="e.g. manager@agency.com, hr@agency.com">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="small fw-bold text-muted">Subject:</label>
+                        <input type="text" name="email_subject" class="form-control form-control-sm fw-bold text-dark" value="{{ subject }}" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="small fw-bold text-muted"><i class="bi bi-eye text-{{ color }} me-1"></i>Live Email Preview</label>
+                            <button type="button" class="btn btn-sm btn-outline-{{ color }} {% if text_color == 'dark' %}text-dark{% endif %} py-0" data-bs-toggle="collapse" data-bs-target="#templateEditor-{{ modal_id }}">
+                                <i class="bi bi-pencil me-1"></i> Edit Template & Options
+                            </button>
+                        </div>
+                        <div class="border rounded bg-white p-4 shadow-sm email-preview-box" id="{{ modal_id }}EmailPreview"></div>
+                    </div>
+
+                    <div class="collapse" id="templateEditor-{{ modal_id }}">
+                        <div class="card card-body bg-white border-{{ color }} mb-3">
+                            <label class="small fw-bold text-muted">Email Body & Smart Tags:</label>
+                            <div class="mb-2">
+                                <span class="badge bg-{{ color }} bg-opacity-10 text-{{ text_color }} border border-{{ color }} cursor-pointer var-insert" data-target="{{ modal_id }}EmailBody" data-val="{client_name}">{client_name}</span>
+                                <span class="badge bg-{{ color }} bg-opacity-10 text-{{ text_color }} border border-{{ color }} cursor-pointer var-insert" data-target="{{ modal_id }}EmailBody" data-val="{project_name}">{project_name}</span>
+                                <span class="badge bg-{{ color }} bg-opacity-10 text-{{ text_color }} border border-{{ color }} cursor-pointer var-insert" data-target="{{ modal_id }}EmailBody" data-val="{billing_month}">{billing_month}</span>
+                                <span class="badge bg-{{ color }} bg-opacity-10 text-{{ text_color }} border border-{{ color }} cursor-pointer var-insert" data-target="{{ modal_id }}EmailBody" data-val="{sender_name}">{sender_name}</span>
+                            </div>
+                            
+                            <textarea name="email_body" id="{{ modal_id }}EmailBody" class="form-control font-monospace" rows="4" required>{{ body }}</textarea>
+                            
+                            {% if show_artifacts %}
+                            <div class="row mt-3 bg-light p-2 rounded border mx-0">
+                                <div class="col-sm-12">
+                                    <div class="form-check form-switch small">
+                                        <input class="form-check-input" type="checkbox" name="include_table" value="1" id="{{ modal_id }}IncTable" checked>
+                                        <label class="form-check-label fw-bold text-muted" for="{{ modal_id }}IncTable">Append Auto-Generated Billing Table to Email Body</label>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+
+                            <div class="form-check form-switch mt-3">
+                                <input class="form-check-input" type="checkbox" name="save_as_default" value="1" id="saveDef_{{ modal_id }}">
+                                <label class="form-check-label small fw-bold text-{{ color }} {% if text_color == 'dark' %}text-dark{% endif %}" for="saveDef_{{ modal_id }}">Save as my default template.</label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    {% if show_artifacts %}
+                    <div class="border-top pt-3 mt-2">
+                        <label class="small fw-bold text-{{ color }} {% if text_color == 'dark' %}text-dark{% endif %}"><i class="bi bi-paperclip me-1"></i>Select Vault Attachments to Include:</label>
+                        {% for artifact in artifacts %}
+                            <div class="form-check mt-1">
+                                <input class="form-check-input" type="checkbox" name="selected_artifacts" value="{{ artifact.id }}" id="art_{{ modal_id }}_{{ artifact.id }}" checked>
+                                <label class="form-check-label small" for="art_{{ modal_id }}_{{ artifact.id }}">
+                                    <strong>{{ artifact.get_artifact_type_display }}</strong> ({{ artifact.file.name|slice:"15:" }})
+                                </label>
+                            </div>
+                        {% empty %}
+                            <div class="text-muted small mt-1">No attachments in vault.</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                </div>
+                <div class="modal-footer bg-white border-top-0">
+                    <button type="button" class="btn btn-secondary fw-bold px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-{{ color }} text-{{ text_color }} fw-bold px-5 shadow-sm"><i class="bi bi-send-fill me-1"></i> Queue Background Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,645 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Design System Palette Matching Rules */
+    :root {
+        --hs-primary: #2DBFF9;
+        --hs-bg-nav: #072942;
+        --hs-success: #43E098;
+        --hs-cards: #E8F0F2;
+        --hs-warning: #F95C15;
+        --hs-accent: #286070;
+    }
+
+    .card { border-radius: 10px; }
+    .hs-card-custom { background-color: var(--hs-cards) !important; }
+    
+    /* Custom Searchable Checkbox UI */
+    .custom-multi-select {
+        border: 1px solid #ced4da;
+        border-radius: 0.375rem;
+        background-color: #ffffff;
+        overflow: hidden;
+    }
+    .custom-multi-select .search-header {
+        padding: 8px;
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #e9ecef;
+    }
+    .custom-multi-select .search-input {
+        border-radius: 0.25rem;
+        border: 1px solid #ced4da;
+        padding: 5px 10px;
+        width: 100%;
+        font-size: 0.875rem;
+    }
+    .custom-multi-select .search-input:focus {
+        outline: none;
+        border-color: var(--hs-primary);
+        box-shadow: 0 0 0 2px rgba(45, 191, 249, 0.25);
+    }
+    .custom-multi-select .item-list {
+        max-height: 160px;
+        overflow-y: auto;
+        padding: 5px 0;
+    }
+    .custom-multi-select .list-item {
+        padding: 6px 12px;
+        cursor: pointer;
+        margin: 0;
+        transition: background-color 0.15s;
+    }
+    .custom-multi-select .list-item:hover {
+        background-color: var(--hs-cards);
+    }
+    .custom-multi-select .form-check-input {
+        cursor: pointer;
+    }
+</style>
+
+<div class="container-fluid mt-4 px-xl-5 pb-5">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold text-dark"><i class="bi bi-briefcase text-primary me-2"></i>{{ project.project_name }}</h3>
+            <span class="text-muted fs-5">{{ project.client.company_name }} | <span class="badge bg-secondary">{{ project.sow_number }}</span></span>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary fw-bold shadow-sm" style="background-color: var(--hs-primary); border-color: var(--hs-primary); color: #072942;" data-bs-toggle="modal" data-bs-target="#megaAllocateModal">
+                <i class="bi bi-diagram-3-fill me-2"></i>Configure PO & Tag Resources
+            </button>
+            <a href="{% url 'project_edit' project.id %}" class="btn btn-outline-dark fw-bold shadow-sm">
+                <i class="bi bi-pencil-square me-2"></i>Edit Core Details
+            </a>
+            <a href="{% url 'project_list' %}" class="btn btn-secondary fw-bold shadow-sm">
+                <i class="bi bi-arrow-left"></i> Back to List
+            </a>
+        </div>
+    </div>
+
+    <div class="row mb-4 g-3">
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 hs-card-custom h-100">
+                <div class="card-body">
+                    <small class="text-muted fw-bold text-uppercase d-block mb-1">Contract / PO Value</small>
+                    <h5 class="fw-bold text-success mb-0">{{ project.currency|default:"USD" }} {{ project.po_value|default:"0.00" }}</h5>
+                    <small class="text-muted">Master PO: {{ project.po_number|default:"Pending" }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 hs-card-custom h-100">
+                <div class="card-body">
+                    <small class="text-muted fw-bold text-uppercase d-block mb-1">Internal Manager</small>
+                    <h6 class="fw-bold text-dark mb-0">
+                        {% if project.internal_poc %}
+                            <i class="bi bi-person-badge text-primary me-1"></i>{{ project.internal_poc.first_name }} {{ project.internal_poc.last_name }}
+                        {% else %}
+                            <span class="text-muted">Not Assigned</span>
+                        {% endif %}
+                    </h6>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0 hs-card-custom h-100">
+                <div class="card-body">
+                    <small class="text-muted fw-bold text-uppercase d-block mb-1">Client Point of Contacts (POCs)</small>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        {% for poc in project.client_pocs.all %}
+                            <span class="badge bg-white text-dark border shadow-sm p-2 text-start">
+                                <i class="bi bi-person-fill text-secondary me-1"></i>{{ poc.name }} <br>
+                                <span class="text-muted fw-normal" style="font-size:0.7rem;">{{ poc.email }}</span>
+                            </span>
+                        {% empty %}
+                            <span class="text-muted small">No Client POCs added yet.</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 g-xl-5">
+        <div class="col-lg-8">
+            <div class="card shadow-sm border-0 border-top border-4 border-dark mb-4">
+                <div class="card-header bg-white fw-bold py-3 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-people me-2"></i> Allocated Team</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light text-muted small text-uppercase">
+                            <tr>
+                                <th>Employee</th>
+                                <th>Active PO / SOW</th>
+                                <th>Rate</th>
+                                <th>Duration</th>
+                                <th>Status</th>
+                                <th class="text-end pe-4">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for alloc in allocations %}
+                            <tr>
+                                <td class="ps-3">
+                                    <div class="fw-bold text-dark fs-6"><i class="bi bi-person-circle text-info me-2"></i>{{ alloc.employee.first_name }} {{ alloc.employee.last_name }}</div>
+                                    <small class="text-muted ms-4">{{ alloc.employee.designation|default:"-" }}</small>
+                                </td>
+                                <td>
+                                    {% if alloc.sow %}
+                                        <span class="badge bg-light text-dark border"><i class="bi bi-file-earmark-text text-primary me-1"></i>{{ alloc.sow.document_number|default:alloc.sow.title }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">No SOW Tagged</span>
+                                    {% endif %}
+                                </td>
+                                <td class="fw-bold text-success">{{ project.currency|default:"USD" }} {{ alloc.bill_rate }}</td>
+                                <td class="small">
+                                    {{ alloc.start_date|date:"d M y" }} <br>
+                                    <span class="text-muted">to</span> {% if alloc.end_date %}{{ alloc.end_date|date:"d M y" }}{% else %}Ongoing{% endif %}
+                                </td>
+                                <td>
+                                    {% if alloc.active %}
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary">Ended</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end pe-4">
+                                    <form method="POST" onsubmit="return confirm('WARNING: Are you sure you want to completely remove this resource allocation?');" style="display:inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="delete_allocation" value="1">
+                                        <input type="hidden" name="allocation_id" value="{{ alloc.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger border-0" title="Remove Allocation"><i class="bi bi-trash3"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6" class="text-center py-5 text-muted">
+                                    <i class="bi bi-people display-4 d-block mb-3 opacity-25"></i>
+                                    No resources assigned to this project yet. Click "Configure PO & Tag Resources" to begin.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0 border-top border-4 border-info h-100">
+                <div class="card-header bg-white fw-bold py-2 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-file-earmark-text me-2"></i> Contract & SOWs</span>
+                    <ul class="nav nav-pills small" id="sowTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active py-1 px-2" id="active-tab" data-bs-toggle="tab" data-bs-target="#active-sows" type="button" role="tab">Active</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-1 px-2 text-muted" id="old-tab" data-bs-toggle="tab" data-bs-target="#old-sows" type="button" role="tab">Expired</button>
+                        </li>
+                    </ul>
+                </div>
+                
+                <div class="card-body p-0">
+                    <div class="tab-content" id="sowTabContent">
+                        <div class="tab-pane fade show active" id="active-sows" role="tabpanel">
+                            <div class="list-group list-group-flush" style="max-height: 850px; overflow-y: auto;">
+                                {% for contract in active_contracts %}
+                                <div class="list-group-item p-3 bg-white border-bottom">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <h5 class="fw-bold mb-1 text-primary">{{ contract.document_number|default:contract.title }}</h5>
+                                            <span class="small text-muted">{{ contract.title }}</span>
+                                        </div>
+                                        <div class="btn-group">
+                                            {% if contract.file %}
+                                                <a href="{{ contract.file.url }}" target="_blank" class="btn btn-sm btn-light border text-danger" title="View Document"><i class="bi bi-file-pdf fs-5"></i></a>
+                                            {% endif %}
+                                            <a href="{% url 'renew_contract' contract.id %}?next={{ request.path }}" class="btn btn-sm btn-light border text-warning" title="Renew"><i class="bi bi-arrow-clockwise fs-5"></i></a>
+                                            <form method="POST" onsubmit="return confirm('Delete this SOW permanently?');" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="delete_contract" value="1">
+                                                <input type="hidden" name="contract_id" value="{{ contract.id }}">
+                                                <button type="submit" class="btn btn-sm btn-light border text-danger" title="Delete"><i class="bi bi-trash fs-5"></i></button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="small text-muted mb-3 bg-light p-2 rounded">
+                                        <i class="bi bi-calendar-range me-1"></i> Term: <strong class="text-dark">{{ contract.start_date|date:"M d, Y"|default:"-" }}</strong> to 
+                                        {% if contract.is_perpetual %}<strong class="text-success"><i class="bi bi-infinity"></i> Perpetual</strong>{% else %}<strong class="text-dark">{{ contract.end_date|date:"M d, Y"|default:"-" }}</strong>{% endif %}
+                                    </div>
+
+                                    <div>
+                                        <span class="small fw-bold text-muted d-block mb-2"><i class="bi bi-people-fill me-1"></i>Tagged Active Resources:</span>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            {% for alloc in contract.project_allocations.all %}
+                                                {% if alloc.active %}
+                                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary fs-6 px-2 py-1 shadow-sm">{{ alloc.employee.first_name }} {{ alloc.employee.last_name }}</span>
+                                                {% endif %}
+                                            {% empty %}
+                                                <span class="text-muted small"><i>No active resources.</i></span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+                                {% empty %}
+                                <div class="p-5 text-center text-muted small">
+                                    <i class="bi bi-inbox display-4 d-block mb-3 opacity-25"></i>
+                                    No active SOWs.
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="tab-pane fade" id="old-sows" role="tabpanel">
+                            <div class="list-group list-group-flush" style="max-height: 850px; overflow-y: auto;">
+                                {% for contract in old_contracts %}
+                                <div class="list-group-item p-3 bg-light border-bottom opacity-75">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <h6 class="fw-bold mb-1 text-secondary">{{ contract.document_number|default:contract.title }}</h6>
+                                            <span class="badge bg-danger">Expired</span>
+                                        </div>
+                                        <div class="btn-group">
+                                            {% if contract.file %}
+                                                <a href="{{ contract.file.url }}" target="_blank" class="btn btn-sm btn-light border text-secondary" title="View Document"><i class="bi bi-file-pdf"></i></a>
+                                            {% endif %}
+                                            <form method="POST" onsubmit="return confirm('Delete this old SOW permanently?');" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="delete_contract" value="1">
+                                                <input type="hidden" name="contract_id" value="{{ contract.id }}">
+                                                <button type="submit" class="btn btn-sm btn-light border text-danger"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                    <div class="small text-muted mb-2">
+                                        Ended: <strong class="text-dark">{{ contract.end_date|date:"M d, Y" }}</strong>
+                                    </div>
+                                </div>
+                                {% empty %}
+                                <div class="p-5 text-center text-muted small">
+                                    <i class="bi bi-inbox display-4 d-block mb-3 opacity-25"></i>
+                                    No expired SOWs.
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="megaAllocateModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content shadow-lg border-0">
+            <form method="POST" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="mega_allocate" value="1">
+                <input type="hidden" name="resource_group_count" id="resourceGroupCount" value="1">
+                
+                <div class="modal-header text-white" style="background-color: var(--hs-bg-nav);">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-diagram-3-fill me-2"></i>Configure PO & Tag Resources</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body bg-light p-4">
+                    
+                    <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">Master PO Document (The Source)</h6>
+                    <div class="row mb-4">
+                        <div class="col-md-4">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="doc_action" id="docActionExisting" value="existing" checked>
+                                <label class="form-check-label fw-bold text-primary" for="docActionExisting">Use Existing PO</label>
+                            </div>
+                            <div class="select-wrapper">
+                                <select name="existing_sow_id" id="existingSowSelect" class="form-select border-primary">
+                                    <option value="">-- Select an active SOW --</option>
+                                    {% for c in active_contracts %}
+                                        <option value="{{ c.id }}">{{ c.document_number|default:c.title }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-1 text-center py-3 fw-bold text-muted">OR</div>
+                        <div class="col-md-7 border-start ps-4">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="doc_action" id="docActionNew" value="new">
+                                <label class="form-check-label fw-bold text-success" for="docActionNew">Upload Completely New PO</label>
+                            </div>
+                            
+                            <div id="newSowFields" class="mt-3 p-3 border border-success rounded bg-success bg-opacity-10 shadow-sm" style="opacity: 0.4; pointer-events: none; transition: opacity 0.3s ease;">
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <label class="small fw-bold text-success mb-1">Document Type*</label>
+                                        <div class="select-wrapper">
+                                            <select name="new_document_type" class="form-select border-success" style="width: 100%;">
+                                                {% for t in all_doc_types %}
+                                                    <option value="{{ t.id }}">{{ t.name }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="small fw-bold text-success mb-1">PO / SOW Number</label>
+                                        <input type="text" name="new_sow_number" class="form-control form-control-sm border-success" placeholder="e.g. PO-123">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="small fw-bold text-success mb-1">Title / Reference*</label>
+                                        <input type="text" name="new_sow_title" class="form-control form-control-sm border-success" placeholder="e.g. Q3 Extension">
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="small fw-bold text-success mb-1"><i class="bi bi-file-earmark-pdf me-1"></i>Upload File (PDF/Docs)*</label>
+                                    <input type="file" name="new_sow_file" class="form-control form-control-sm border-success bg-white">
+                                </div>
+
+                                <div class="border-top border-success pt-2 mt-2" id="masterDatesSection">
+                                    <h6 class="small fw-bold text-success mt-2 mb-2">Master Dates for this NEW PO</h6>
+                                    <div class="row align-items-center">
+                                        <div class="col-md-4">
+                                            <label class="small fw-bold text-muted">PO Start Date</label>
+                                            <input type="date" name="sow_start_date" class="form-control form-control-sm" value="{{ project.start_date|date:'Y-m-d' }}">
+                                        </div>
+                                        <div class="col-md-4" id="modalEndDateDiv">
+                                            <label class="small fw-bold text-danger">PO End Date*</label>
+                                            <input type="date" name="sow_end_date" id="modalEndDate" class="form-control form-control-sm">
+                                        </div>
+                                        <div class="col-md-4 pt-4 text-center">
+                                            <div class="form-check form-switch d-inline-block">
+                                                <input class="form-check-input" type="checkbox" name="sow_is_perpetual" id="modalPerpetualCheck">
+                                                <label class="form-check-label fw-bold text-success ms-2 small" for="modalPerpetualCheck">Perpetual Contract</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3 mt-4">
+                        <h6 class="fw-bold text-dark mb-0">Tag Resources (Independent Variables)</h6>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" id="addResourceGroupBtn">
+                            <i class="bi bi-plus-circle me-1"></i>Add Another Rate Group
+                        </button>
+                    </div>
+                    
+                    <div id="resourceGroupsContainer">
+                        <div class="row mb-3 bg-white p-3 rounded border shadow-sm mx-0 resource-group border-start border-4 border-primary">
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-8">
+                                    <label class="small fw-bold text-primary mb-1">Search & Select Employees</label>
+                                    <div class="custom-multi-select">
+                                        <div class="search-header">
+                                            <input type="text" class="search-input emp-searchbox" placeholder="Type to filter employees by name or code...">
+                                        </div>
+                                        <div class="item-list base-emp-list">
+                                            {% for emp in all_employees %}
+                                            <label class="list-item d-flex align-items-center mb-0">
+                                                <input class="form-check-input me-2 emp-checkbox" type="checkbox" name="group_employees_1" value="{{ emp.id }}">
+                                                <span class="emp-label-text">{{ emp.first_name }} {{ emp.last_name }} ({{ emp.employee_id }})</span>
+                                            </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="small fw-bold text-success mb-1">Billing Rate for this group</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text bg-success bg-opacity-10 text-success fw-bold">{{ project.currency|default:"USD" }}</span>
+                                        <input type="number" step="0.01" name="group_rate_1" class="form-control border-success fw-bold" placeholder="0.00" required>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="row g-3 border-top pt-2 mt-1">
+                                <div class="col-md-4">
+                                    <label class="small fw-bold text-muted">Resource Start</label>
+                                    <input type="date" name="group_start_1" class="form-control" value="{{ project.start_date|date:'Y-m-d' }}">
+                                </div>
+                                <div class="col-md-4" id="groupEndDiv_1">
+                                    <label class="small fw-bold text-danger">Resource End*</label>
+                                    <input type="date" name="group_end_1" id="groupEnd_1" class="form-control" required>
+                                </div>
+                                <div class="col-md-4 pt-4 text-center">
+                                    <div class="form-check form-switch fs-6 d-inline-block">
+                                        <input class="form-check-input grp-perp-check" type="checkbox" name="group_perpetual_1" data-target="1">
+                                        <label class="form-check-label fw-bold text-success ms-1">Perpetual Resource</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer bg-white border-top-0 py-3">
+                    <button type="button" class="btn btn-secondary fw-bold px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-5 fs-5 shadow-sm" style="background-color: var(--hs-primary); border-color: var(--hs-primary); color: #072942;">Save & Execute Configuration</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    // =================================================================================
+    // 1. HARDENED VANILLA JAVASCRIPT LOGIC ENGINE
+    // =================================================================================
+    document.addEventListener("DOMContentLoaded", function() {
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('open_po_modal') === '1') {
+                if (typeof bootstrap !== 'undefined') {
+                    var megaModal = new bootstrap.Modal(document.getElementById('megaAllocateModal'));
+                    megaModal.show();
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }
+            }
+
+            // --- NATIVE CUSTOM CHECKBOX SEARCH FILTER (FIXED SPECIFICITY) ---
+            document.addEventListener('input', function(e) {
+                if (e.target.classList.contains('emp-searchbox')) {
+                    const searchTerm = e.target.value.toLowerCase().trim();
+                    const listContainer = e.target.closest('.custom-multi-select').querySelector('.item-list');
+                    const items = listContainer.querySelectorAll('.list-item');
+
+                    items.forEach(item => {
+                        const labelText = item.querySelector('.emp-label-text').textContent.toLowerCase();
+                        if (labelText.includes(searchTerm)) {
+                            // 🛡️ FIX: Remove the overriding hidden class and restore the Bootstrap Flex class
+                            item.classList.remove('d-none');
+                            item.classList.add('d-flex');
+                        } else {
+                            // 🛡️ FIX: Force Bootstrap's native display:none !important wrapper
+                            item.classList.remove('d-flex');
+                            item.classList.add('d-none');
+                        }
+                    });
+                }
+            });
+
+            const docRadios = document.querySelectorAll('input[name="doc_action"]');
+            const newSowFields = document.getElementById('newSowFields');
+            const existingSowSelect = document.getElementById('existingSowSelect');
+            const sowStartDate = document.querySelector('input[name="sow_start_date"]');
+            const sowEndDate = document.querySelector('input[name="sow_end_date"]');
+
+            function toggleDocAction() {
+                const isNew = document.getElementById('docActionNew').checked;
+                if (isNew) {
+                    newSowFields.style.opacity = '1';
+                    newSowFields.style.pointerEvents = 'auto';
+                    if (existingSowSelect) existingSowSelect.disabled = true;
+                    if (sowStartDate) sowStartDate.required = true;
+                    toggleMasterEndDate(); 
+                } else {
+                    newSowFields.style.opacity = '0.4';
+                    newSowFields.style.pointerEvents = 'none';
+                    if (existingSowSelect) existingSowSelect.disabled = false;
+                    if (sowStartDate) sowStartDate.required = false;
+                    if (sowEndDate) sowEndDate.required = false;
+                }
+            }
+
+            docRadios.forEach(radio => radio.addEventListener('change', toggleDocAction));
+            toggleDocAction();
+
+            const perpCheck = document.getElementById("modalPerpetualCheck");
+            const endDateDiv = document.getElementById("modalEndDateDiv");
+            const endDateInput = document.getElementById("modalEndDate");
+
+            function toggleMasterEndDate() {
+                const isNew = document.getElementById('docActionNew').checked;
+                if (!isNew) return;
+
+                if (perpCheck && perpCheck.checked) {
+                    if (endDateDiv) endDateDiv.style.opacity = "0.4";
+                    if (endDateInput) {
+                        endDateInput.value = "";
+                        endDateInput.readOnly = true;
+                        endDateInput.required = false;
+                    }
+                } else {
+                    if (endDateDiv) endDateDiv.style.opacity = "1";
+                    if (endDateInput) {
+                        endDateInput.readOnly = false;
+                        endDateInput.required = true;
+                    }
+                }
+            }
+            if (perpCheck) {
+                perpCheck.addEventListener("change", toggleMasterEndDate);
+            }
+
+            // --- DYNAMIC CLONING ENGINE ---
+            const addGroupBtn = document.getElementById('addResourceGroupBtn');
+            const container = document.getElementById('resourceGroupsContainer');
+            const countInput = document.getElementById('resourceGroupCount');
+            let groupCount = 1;
+
+            if (addGroupBtn && container) {
+                addGroupBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    groupCount++;
+                    if (countInput) countInput.value = groupCount;
+
+                    // Extract the raw HTML of the employee list to duplicate perfectly
+                    const baseListHtml = document.querySelector('.base-emp-list').innerHTML;
+                    // Replace the name attribute dynamically so the backend arrays process correctly
+                    const updatedListHtml = baseListHtml.replace(/name="group_employees_1"/g, `name="group_employees_${groupCount}"`);
+
+                    const newGroup = document.createElement('div');
+                    newGroup.className = 'row mb-3 bg-white p-3 rounded border shadow-sm mx-0 resource-group border-start border-4 border-info position-relative';
+                    newGroup.innerHTML = `
+                        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 rounded-circle remove-group-btn" style="width: 30px; height: 30px; margin-top: -10px; margin-right: -10px; z-index: 10;" title="Remove this group"><i class="bi bi-x"></i></button>
+                        
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-8">
+                                <label class="small fw-bold text-primary mb-1">Search & Select Employees</label>
+                                <div class="custom-multi-select">
+                                    <div class="search-header">
+                                        <input type="text" class="search-input emp-searchbox" placeholder="Type to filter employees by name or code...">
+                                    </div>
+                                    <div class="item-list">
+                                        ${updatedListHtml}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-success mb-1">Billing Rate for this group</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-success bg-opacity-10 text-success fw-bold">{{ project.currency|default:"USD" }}</span>
+                                    <input type="number" step="0.01" name="group_rate_${groupCount}" class="form-control border-success fw-bold" placeholder="0.00" required>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row g-3 border-top pt-2 mt-1">
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-muted">Resource Start</label>
+                                <input type="date" name="group_start_${groupCount}" class="form-control" value="{{ project.start_date|date:'Y-m-d' }}">
+                            </div>
+                            <div class="col-md-4" id="groupEndDiv_${groupCount}">
+                                <label class="small fw-bold text-danger">Resource End*</label>
+                                <input type="date" name="group_end_${groupCount}" id="groupEnd_${groupCount}" class="form-control" required>
+                            </div>
+                            <div class="col-md-4 pt-4 text-center">
+                                <div class="form-check form-switch fs-6 d-inline-block">
+                                    <input class="form-check-input grp-perp-check" type="checkbox" name="group_perpetual_${groupCount}" data-target="${groupCount}">
+                                    <label class="form-check-label fw-bold text-success ms-1">Perpetual Resource</label>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.appendChild(newGroup);
+                    
+                    // Cleanup any states cloned from the original node
+                    newGroup.querySelectorAll('.emp-checkbox').forEach(cb => cb.checked = false);
+                    newGroup.querySelectorAll('.emp-searchbox').forEach(input => input.value = '');
+                    newGroup.querySelectorAll('.list-item').forEach(item => {
+                        item.classList.remove('d-none');
+                        item.classList.add('d-flex');
+                    });
+                });
+
+                container.addEventListener('click', function(e) {
+                    const removeBtn = e.target.closest('.remove-group-btn');
+                    if (removeBtn) {
+                        e.preventDefault();
+                        removeBtn.closest('.resource-group').remove();
+                        return;
+                    }
+
+                    const perpToggle = e.target.closest('.grp-perp-check');
+                    if (perpToggle) {
+                        const targetId = perpToggle.getAttribute('data-target');
+                        const endDiv = document.getElementById('groupEndDiv_' + targetId);
+                        const endInput = document.getElementById('groupEnd_' + targetId);
+                        
+                        if (perpToggle.checked) {
+                            if (endDiv) endDiv.style.opacity = '0.4';
+                            if (endInput) {
+                                endInput.value = '';
+                                endInput.readOnly = true;
+                                endInput.required = false;
+                            }
+                        } else {
+                            if (endDiv) endDiv.style.opacity = '1';
+                            if (endInput) {
+                                endInput.readOnly = false;
+                                endInput.required = true;
+                            }
+                        }
+                    }
+                });
+            }
+        } catch (err) {
+            console.error("Critical Failure in Vanilla DOM Engine:", err);
+        }
+    });
+</script>
+{% endblock %}

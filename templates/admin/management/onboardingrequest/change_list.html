@@ -1,0 +1,40 @@
+{% extends "admin/change_list.html" %}
+
+{% block result_list %}
+<div style="background: #f8f9fa; padding: 15px; border-bottom: 1px solid #ddd; margin-bottom: 20px;">
+    <style>
+        .workflow-tab {
+            font-size: 16px;
+            color: #666;
+            text-decoration: none;
+            margin-right: 15px;
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+        .workflow-tab:hover { background-color: #e9ecef; color: #333; }
+        .workflow-tab.active {
+            color: #d93025; /* Red color like your image */
+            font-weight: bold;
+            border-bottom: 2px solid #d93025;
+        }
+        .separator { color: #ccc; margin-right: 15px; }
+    </style>
+
+    <a href="?" class="workflow-tab {% if not request.GET.current_stage__exact %}active{% endif %}">All</a>
+    <span class="separator">|</span>
+    
+    <a href="?current_stage__exact=Manager_Approval" class="workflow-tab {% if request.GET.current_stage__exact == 'Manager_Approval' %}active{% endif %}">Manager Approval</a>
+    <span class="separator">|</span>
+
+    <a href="?current_stage__exact=Documentation" class="workflow-tab {% if request.GET.current_stage__exact == 'Documentation' %}active{% endif %}">Documentation</a>
+    <span class="separator">|</span>
+
+    <a href="?current_stage__exact=BGV" class="workflow-tab {% if request.GET.current_stage__exact == 'BGV' %}active{% endif %}">BGV</a>
+    <span class="separator">|</span>
+
+    <a href="?current_stage__exact=IT_Setup" class="workflow-tab {% if request.GET.current_stage__exact == 'IT_Setup' %}active{% endif %}">IT Setup</a>
+
+</div>
+
+{{ block.super }}
+{% endblock %}

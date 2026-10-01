@@ -1,0 +1,534 @@
+<!-- C:\Users\dharminder.singh\Documents\AgencyOS\templates\attendance\dashboard.html -->
+
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070; --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; --hs-white: #FFFFFF;
+    }
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    .hs-bg-dark { background-color: var(--hs-dark-blue) !important; color: var(--hs-white) !important; }
+    .hs-bg-gray { background-color: var(--hs-gray-blue) !important; }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); font-weight: bold; border: none; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    .btn-hs-dark { background-color: var(--hs-dark-blue); color: var(--hs-white); font-weight: bold; }
+    .btn-hs-dark:hover { background-color: var(--hs-teal); color: var(--hs-white); }
+    .btn-hs-success { background-color: var(--hs-green); color: var(--hs-dark-blue); font-weight: bold; border: none;}
+    .btn-hs-warning { background-color: var(--hs-orange); color: var(--hs-white); font-weight: bold; border: none;}
+</style>
+
+<div class="container-fluid">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h4 class="mb-1 hs-text-dark fw-bold">My Workspace</h4>
+            <p class="text-muted mb-0">Welcome back, {{ employee.first_name }}</p>
+        </div>
+        <div>
+            {% if is_manager or is_admin_team %}
+            <a href="{% url 'mark_leave' %}" class="btn btn-hs-dark me-2 shadow-sm">
+                <i class="bi bi-person-plus-fill"></i> Mark Leave for Team
+            </a>
+            {% endif %}
+
+            {% if is_manager %}
+            <a href="{% url 'manager_dashboard' %}" class="btn btn-hs-warning me-2 shadow-sm">
+                <i class="bi bi-people-fill"></i> Team Approvals
+            </a>
+            {% endif %}
+            
+            <span class="badge hs-bg-gray text-dark border p-2">
+                <i class="bi bi-calendar-date me-1 hs-text-teal"></i> {% now "l, d M Y" %}
+            </span>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4">
+            
+            {% if show_clock_widget %}
+            <div class="card shadow-sm mb-4 border-0" style="border-top: 4px solid var(--hs-light-blue);">
+                <div class="card-header hs-bg-dark text-white fw-bold">
+                    <i class="bi bi-clock me-2 text-info"></i> Daily Attendance
+                </div>
+                <div class="card-body text-center py-4">
+                    <h1 class="display-4 fw-bold mb-3 hs-text-dark">{% now "H:i" %}</h1>
+                    
+                    {% if today_attendance.clock_in %}
+                        <div class="alert alert-success d-flex align-items-center justify-content-center p-2 mb-3" style="background-color: var(--hs-pale-green); color: var(--hs-teal); border: 1px solid var(--hs-green);">
+                            <i class="bi bi-check-circle-fill me-2" style="color: var(--hs-green);"></i> Clocked In at {{ today_attendance.clock_in|time:"H:i" }}
+                        </div>
+                        
+                        {% if not today_attendance.clock_out %}
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="clock_action" value="out">
+                            <button type="submit" class="btn btn-hs-dark w-100 py-2">
+                                <i class="bi bi-box-arrow-right me-2"></i> Shift Completed (Out)
+                            </button>
+                        </form>
+                        {% else %}
+                            <div class="alert alert-secondary mb-0 border-0 hs-bg-gray">
+                                <i class="bi bi-check-all me-2"></i> Shift Completed (Out: {{ today_attendance.clock_out|time:"H:i" }})
+                            </div>
+                        {% endif %}
+
+                    {% else %}
+                        <p class="text-muted mb-3">You have not clocked in yet.</p>
+                        <form method="POST">
+                            {% csrf_token %}
+                            <input type="hidden" name="clock_action" value="in">
+                            <button type="submit" class="btn btn-hs-success w-100 py-2">
+                                <i class="bi bi-fingerprint me-2"></i> Clock In
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if show_upload_widget %}
+            <div class="card shadow-sm mb-4 border-0" style="border-top: 4px solid var(--hs-orange);">
+                <div class="card-header hs-bg-dark text-white fw-bold">
+                    <i class="bi bi-file-earmark-arrow-up me-2 text-warning"></i> Upload Timesheet
+                </div>
+                <div class="card-body">
+                    <form method="POST" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input type="hidden" name="upload_timesheet" value="1">
+                        
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-bold hs-text-teal">Period Start</label>
+                                {{ upload_form.period_start }}
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-bold hs-text-teal">Period End</label>
+                                {{ upload_form.period_end }}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold hs-text-teal">Attach File</label>
+                            {{ upload_form.file }}
+                            <small class="text-muted d-block mt-1">Allowed: PDF, Excel, JPG, PNG (Max 5MB)</small>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-hs-dark"><i class="bi bi-cloud-upload me-1"></i> Upload File</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if show_timesheet_widget %}
+            <div class="card shadow-sm mb-4 border-0">
+                <div class="card-header hs-bg-dark text-white fw-bold">
+                    <i class="bi bi-journal-text me-2 text-info"></i> Daily Timesheet
+                </div>
+                <div class="card-body">
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="submit_timesheet" value="1">
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold hs-text-teal">Project</label>
+                            <select name="project_id" class="form-select border-info" required>
+                                <option value="" disabled {% if not last_project_id %}selected{% endif %}>Select Project...</option>
+                                {% for project in projects %}
+                                    <option value="{{ project.id }}" {% if last_project_id == project.id %}selected{% endif %}>{{ project.project_name }}</option>
+                                {% empty %}
+                                    <option value="" disabled>No Projects Assigned</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold hs-text-teal">Date</label>
+                            <input type="date" name="date" class="form-control" value="{% now 'Y-m-d' %}" required>
+                        </div>
+
+                        <div class="mb-3 hs-bg-gray p-3 rounded border border-light">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="small fw-bold text-muted">Time Range (Optional)</span>
+                                <span class="badge bg-secondary" style="font-size: 0.65rem;">Auto-Calculates</span>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label small text-muted">From</label>
+                                    <input type="time" name="start_time" id="id_start_time" class="form-control" value="{{ last_end_time }}">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small text-muted">To</label>
+                                    <input type="time" name="end_time" id="id_end_time" class="form-control">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold hs-text-teal">Total Hours</label>
+                            <input type="number" name="hours" id="id_hours" class="form-control form-control-lg fw-bold hs-text-dark" placeholder="0.00" step="0.01" min="0.1" max="24" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold hs-text-teal">Task Description</label>
+                            <textarea name="task" class="form-control" rows="3" placeholder="What did you work on?" required></textarea>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-hs-dark">Save Entry</button>
+                        </div>
+                        
+                        {% if timesheet_error %}
+                        <div class="mt-3 p-2 text-danger fw-bold text-center border border-danger rounded bg-white">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ timesheet_error }}
+                        </div>
+                        {% endif %}
+                        
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if not show_clock_widget and not show_timesheet_widget and not show_upload_widget %}
+            <div class="card shadow-sm p-4 text-center hs-bg-gray mb-4 border-0">
+                <div class="text-muted">
+                    <i class="bi bi-info-circle fs-4 mb-2 d-block hs-text-teal"></i>
+                    No daily tracking requirements assigned for your role.
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white fw-bold hs-text-teal border-bottom-0 pt-3">
+                    <i class="bi bi-calendar-event me-2"></i> Request Leave
+                </div>
+                <div class="card-body pt-0">
+                    <div class="mb-3 d-flex flex-wrap gap-2">
+                        {% for bal in leave_balances %}
+                        <span class="badge hs-bg-gray hs-text-dark border" style="border-color: var(--hs-light-blue) !important;">
+                            {{ bal.leave_type.code }}: <strong>{{ bal.balance }}</strong>
+                        </span>
+                        {% empty %}
+                        <small class="text-muted">No balances assigned.</small>
+                        {% endfor %}
+                    </div>
+
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="apply_leave" value="1">
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Leave Type</label>
+                            <select name="leave_type_id" class="form-select" required>
+                                <option value="" selected disabled>Select Type...</option>
+                                {% for l_type in leave_types %}
+                                    <option value="{{ l_type.id }}">{{ l_type.name }} ({{ l_type.code }})</option>
+                                {% empty %}
+                                    <option value="" disabled>No leave types defined by Admin</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-muted">From</label>
+                                <input type="date" name="start_date" class="form-control" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-muted">To</label>
+                                <input type="date" name="end_date" class="form-control" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Reason</label>
+                            <textarea name="reason" class="form-control" rows="2" placeholder="Why are you taking leave?" required></textarea>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-outline-primary fw-bold" style="color: var(--hs-dark-blue); border-color: var(--hs-light-blue);">Submit Request</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-md-8">
+            
+            <div class="card shadow-sm mb-4 border-0">
+                <div class="card-header bg-white fw-bold hs-text-teal">
+                    Leave History
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="hs-bg-gray text-muted">
+                            <tr>
+                                <th>Date</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for leave in leave_history %}
+                            <tr>
+                                <td>{{ leave.start_date|date:"M d" }}</td>
+                                <td>{{ leave.leave_type.name }}</td>
+                                <td>
+                                    {% if leave.status == 'APPROVED' %}
+                                        <span class="badge" style="background-color: var(--hs-green); color: var(--hs-dark-blue);">Approved</span>
+                                    {% elif leave.status == 'REJECTED' %}
+                                        <span class="badge bg-danger">Rejected</span>
+                                    {% else %}
+                                        <span class="badge text-dark" style="background-color: var(--hs-orange);">Pending</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center py-3 text-muted">No leave history found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            {% if show_upload_widget or recent_uploads %}
+            <div class="card shadow-sm mb-4 border-0">
+                <div class="card-header bg-white fw-bold hs-text-teal border-bottom-0 pt-3">
+                    <i class="bi bi-files me-2"></i> Uploaded Timesheet Files
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="hs-bg-gray text-muted">
+                            <tr>
+                                <th>Period</th>
+                                <th>File Name</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in recent_uploads %}
+                            <tr>
+                                <td class="fw-bold hs-text-dark">{{ doc.period_start|date:"M d" }} - {{ doc.period_end|date:"M d" }}</td>
+                                <td><i class="bi bi-file-earmark-text text-info me-1"></i>{{ doc.filename }}</td>
+                                <td>
+                                    {% if doc.status == 'APPROVED' %}
+                                        <span class="badge" style="background-color: var(--hs-green); color: var(--hs-dark-blue);">Approved</span>
+                                    {% elif doc.status == 'REJECTED' %}
+                                        <span class="badge bg-danger" title="{{ doc.manager_comment }}">Rejected</span>
+                                    {% else %}
+                                        <span class="badge text-dark" style="background-color: var(--hs-orange);">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="{% url 'download_timesheet_file' doc.id %}" class="btn btn-sm btn-outline-secondary" target="_blank"><i class="bi bi-download"></i></a>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="text-center py-3 text-muted">No files uploaded yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="card shadow-sm mb-4 border-0">
+                <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center hs-text-teal">
+                    <span>Recent Timesheets (Manual Entry)</span>
+                    <button type="button" class="btn btn-sm btn-hs-primary" data-bs-toggle="modal" data-bs-target="#exportTimesheetModal">
+                        <i class="bi bi-download me-1"></i> Export Data
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="hs-bg-gray text-muted">
+                            <tr>
+                                <th>Date</th>
+                                <th>Project</th>
+                                <th>Time</th>
+                                <th>Hrs</th>
+                                <th>Status</th>
+                                <th>Task</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for sheet in recent_timesheets %}
+                            <tr>
+                                <td>{{ sheet.date|date:"M d" }}</td>
+                                <td class="fw-bold hs-text-dark">{{ sheet.project.project_name }}</td>
+                                <td class="text-muted">
+                                    {% if sheet.start_time %}
+                                        {{ sheet.start_time|time:"h:i A" }} - {{ sheet.end_time|time:"h:i A" }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td class="fw-bold text-success">{{ sheet.hours_worked }}</td>
+                                <td>
+                                    {% if sheet.status == 'APPROVED' %}
+                                        <span class="badge" style="background-color: var(--hs-green); color: var(--hs-dark-blue);">Approved</span>
+                                    {% elif sheet.status == 'REJECTED' %}
+                                        <span class="badge bg-danger">Rejected</span>
+                                    {% else %}
+                                        <span class="badge text-dark" style="background-color: var(--hs-orange);">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-muted">{{ sheet.task_description|truncatechars:40 }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="6" class="text-center py-3 text-muted">No manual entries logged.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="exportTimesheetModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <form action="{% url 'export_my_timesheet' %}" method="POST">
+                {% csrf_token %}
+                <div class="modal-header text-white" style="background-color: var(--hs-green);">
+                    <h5 class="modal-title hs-text-dark fw-bold"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Export Timesheet</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body hs-bg-gray">
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Date Range</label>
+                        <div class="input-group">
+                            <input type="date" name="start_date" class="form-control" required>
+                            <span class="input-group-text bg-white">to</span>
+                            <input type="date" name="end_date" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Project Filter</label>
+                        <select name="project_id" class="form-select">
+                            <option value="ALL">-- All Projects --</option>
+                            {% for project in projects %}
+                                <option value="{{ project.id }}">{{ project.project_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Approval Status</label>
+                        <select name="status" class="form-select">
+                            <option value="ALL">-- All Statuses --</option>
+                            <option value="DRAFT">Draft</option>
+                            <option value="SUBMITTED">Submitted</option>
+                            <option value="APPROVED">Approved</option>
+                            <option value="REJECTED">Rejected</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted d-block">Export Format</label>
+                        <div class="btn-group w-100" role="group">
+                            <input type="radio" class="btn-check" name="format" id="formatExcel" value="excel" checked>
+                            <label class="btn btn-outline-success" for="formatExcel"><i class="bi bi-file-earmark-excel-fill me-1"></i> Excel (.xlsx)</label>
+
+                            <input type="radio" class="btn-check" name="format" id="formatPdf" value="pdf">
+                            <label class="btn btn-outline-danger" for="formatPdf"><i class="bi bi-file-earmark-pdf-fill me-1"></i> PDF Document</label>
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer bg-white border-top-0">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-hs-primary px-4">Download</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const startInput = document.getElementById("id_start_time");
+        const endInput = document.getElementById("id_end_time");
+        const hoursInput = document.getElementById("id_hours");
+
+        function timeToDecimal(timeStr) {
+            if (!timeStr) return null;
+            let parts = timeStr.split(":");
+            return parseInt(parts[0]) + (parseInt(parts[1]) / 60);
+        }
+
+        function decimalToTime(decimalValue) {
+            if (!decimalValue || isNaN(decimalValue)) return "";
+            let hrs = Math.floor(decimalValue);
+            let mins = Math.round((decimalValue - hrs) * 60);
+            if (mins === 60) { hrs += 1; mins = 0; }
+            hrs = hrs % 24; 
+            return String(hrs).padStart(2, '0') + ":" + String(mins).padStart(2, '0');
+        }
+
+        function calculateHours() {
+            if (startInput.value && endInput.value) {
+                let s = timeToDecimal(startInput.value);
+                let e = timeToDecimal(endInput.value);
+                let diff = e - s;
+                if (diff < 0) diff += 24;
+                hoursInput.value = diff.toFixed(2);
+            }
+        }
+
+        function calculateEnd() {
+            if (startInput.value && hoursInput.value) {
+                let s = timeToDecimal(startInput.value);
+                let h = parseFloat(hoursInput.value);
+                if (!isNaN(h)) {
+                    let e = s + h;
+                    endInput.value = decimalToTime(e);
+                }
+            }
+        }
+
+        function calculateStart() {
+            if (endInput.value && hoursInput.value) {
+                let e = timeToDecimal(endInput.value);
+                let h = parseFloat(hoursInput.value);
+                if (!isNaN(h)) {
+                    let s = e - h;
+                    if (s < 0) s += 24;
+                    startInput.value = decimalToTime(s);
+                }
+            }
+        }
+
+        if (startInput && endInput && hoursInput) {
+            startInput.addEventListener("change", () => {
+                if (endInput.value) calculateHours();
+                else if (hoursInput.value) calculateEnd();
+            });
+
+            endInput.addEventListener("change", () => {
+                if (startInput.value) calculateHours();
+                else if (hoursInput.value) calculateStart();
+            });
+
+            hoursInput.addEventListener("input", () => {
+                if (startInput.value) calculateEnd();
+                else if (endInput.value) calculateStart();
+            });
+        }
+    });
+</script>
+{% endblock %}

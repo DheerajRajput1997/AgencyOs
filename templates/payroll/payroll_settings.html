@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark"><i class="bi bi-globe-americas text-primary me-2"></i>Global Payroll Configuration</h2>
+        <a href="{% url 'payroll_dashboard' %}" class="btn btn-outline-secondary shadow-sm fw-bold">
+            <i class="bi bi-arrow-left me-1"></i> Back to Payroll
+        </a>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="card shadow-sm border-0 mb-4" style="background-color: var(--subtle-card);">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0">
+                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-sliders me-2" style="color: var(--primary-action);"></i>Tenant Computation Rules</h5>
+                    <p class="text-muted small mt-1">These settings dictate how the mathematical engine prorates salaries and calculates statutory compliance.</p>
+                </div>
+                
+                <div class="card-body p-4">
+                    <form method="POST" action="{% url 'payroll_settings' %}">
+                        {% csrf_token %}
+                        
+                        <div class="mb-4 bg-white p-3 rounded-3 shadow-sm border">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">Operating Country</h6>
+                            <div class="row align-items-center">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold small text-muted">Primary Jurisdiction</label>
+                                    <select name="operating_country" id="countrySelector" class="form-select fw-bold border-0 shadow-sm bg-light" onchange="toggleCountryPanels()">
+                                        <option value="INDIA" selected>India (EPF/TDS)</option>
+                                        <option value="UK">United Kingdom (PAYE/NIC)</option>
+                                        <option value="PHILIPPINES">Philippines (13th Month/SSS)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6 text-muted small">
+                                    <i class="bi bi-info-circle-fill me-1 text-primary"></i> Changing the jurisdiction alters which statutory logic is actively injected during the Draft Payroll generation phase.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4 bg-white p-3 rounded-3 shadow-sm border">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">Leave Proration Engine</h6>
+                            
+                            <div class="d-flex justify-content-between align-items-center p-2 rounded-2 mb-2" style="background-color: #f8f9fa;">
+                                <div>
+                                    <h6 class="mb-0 fw-bold text-dark">Prorate Earnings by LWP</h6>
+                                    <small class="text-muted">Reduce Gross Earnings (Basic, HRA) based on unpaid leaves.</small>
+                                </div>
+                                <div class="form-check form-switch fs-4 mb-0">
+                                    <input class="form-check-input" type="checkbox" name="prorate_earnings_by_lwp" {% if config.prorate_earnings_by_lwp %}checked{% endif %}>
+                                </div>
+                            </div>
+                            
+                            <div class="d-flex justify-content-between align-items-center p-2 rounded-2" style="background-color: #f8f9fa;">
+                                <div>
+                                    <h6 class="mb-0 fw-bold text-dark">Prorate Deductions by LWP</h6>
+                                    <small class="text-muted">Reduce Pre-Net Deductions based on unpaid leaves (often False to ensure fixed premiums are met).</small>
+                                </div>
+                                <div class="form-check form-switch fs-4 mb-0">
+                                    <input class="form-check-input" type="checkbox" name="prorate_deductions_by_lwp" {% if config.prorate_deductions_by_lwp %}checked{% endif %}>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="panel_INDIA" class="country-panel mb-4 bg-white p-3 rounded-3 shadow-sm border">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">🇮🇳 India Statutory Parameters (EPF)</h6>
+                            
+                            <div class="row mb-3">
+                                <div class="col-md-12 mb-3">
+                                    <label class="form-label fw-bold small text-muted">Calculation Mode</label>
+                                    <select name="epf_calculation_mode" class="form-select border-0 shadow-sm bg-light">
+                                        <option value="FIXED_WAGE_CEILING" {% if config.epf_calculation_mode == 'FIXED_WAGE_CEILING' %}selected{% endif %}>Capped at Wage Ceiling (e.g. 12% of 15,000)</option>
+                                        <option value="ACTUAL_BASIC" {% if config.epf_calculation_mode == 'ACTUAL_BASIC' %}selected{% endif %}>Dynamic on Actual Basic Salary Earned</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold small text-muted">Statutory Wage Ceiling (₹)</label>
+                                    <input type="number" step="0.01" name="epf_wage_ceiling" class="form-control border-0 shadow-sm bg-light" value="{{ config.epf_wage_ceiling }}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-bold small text-muted">Employee Contribution (%)</label>
+                                    <div class="input-group shadow-sm">
+                                        <input type="number" step="0.01" name="epf_employee_percentage" class="form-control border-0 bg-light" value="{{ config.epf_employee_percentage }}">
+                                        <span class="input-group-text bg-white border-0">%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="panel_UK" class="country-panel d-none mb-4 bg-white p-3 rounded-3 shadow-sm border">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">🇬🇧 UK Statutory Parameters (PAYE / NIC)</h6>
+                            <div class="alert alert-light border text-center small text-muted">
+                                <i class="bi bi-shield-check fs-4 d-block mb-2 text-primary"></i>
+                                UK Tax Bands and National Insurance Contributions (NIC) are automatically mapped via the AgencyOS integration engine. Ensure employee tax codes are updated in their profiles.
+                            </div>
+                        </div>
+
+                        <div id="panel_PHILIPPINES" class="country-panel d-none mb-4 bg-white p-3 rounded-3 shadow-sm border">
+                            <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">🇵🇭 Philippines Statutory Parameters (SSS / 13th Month)</h6>
+                            <div class="alert alert-light border text-center small text-muted">
+                                <i class="bi bi-cash-coin fs-4 d-block mb-2 text-primary"></i>
+                                13th Month accruals and SSS/PhilHealth/Pag-IBIG mandatory contributions are tracked dynamically based on standard gross thresholds.
+                            </div>
+                        </div>
+
+                        <div class="text-end">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm px-5" onclick="return confirm('Update global calculation parameters? This will affect all future draft payroll generation.')">
+                                <i class="bi bi-shield-lock me-1"></i> Lock Global Settings
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function toggleCountryPanels() {
+        const country = document.getElementById('countrySelector').value;
+        const panels = document.querySelectorAll('.country-panel');
+        
+        panels.forEach(panel => {
+            if(panel.id === 'panel_' + country) {
+                panel.classList.remove('d-none');
+            } else {
+                panel.classList.add('d-none');
+            }
+        });
+    }
+    
+    // Initialize on load
+    document.addEventListener('DOMContentLoaded', toggleCountryPanels);
+</script>
+{% endblock %}

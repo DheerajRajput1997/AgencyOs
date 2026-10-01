@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070; --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; --hs-white: #FFFFFF;
+    }
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); font-weight: bold; border: none; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+</style>
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0" style="border-radius: 10px;">
+                <div class="card-header text-white p-3" style="background-color: var(--hs-dark-blue);">
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-search me-2 text-info"></i> Search & Mark Leave</h5>
+                </div>
+                <div class="card-body p-4 hs-bg-gray">
+                    <form method="POST">
+                        {% csrf_token %}
+                        
+                        <div class="mb-4">
+                            <label class="form-label fw-bold" style="color: var(--hs-teal);">Find Employee</label>
+                            {{ form.employee }}
+                            <div class="form-text mt-2">Type Name or Employee ID to filter the list.</div>
+                        </div>
+
+                        <hr class="text-muted opacity-25">
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold" style="color: var(--hs-teal);">Leave Type</label>
+                                {{ form.leave_type }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold" style="color: var(--hs-teal);">Reason</label>
+                                {{ form.reason }}
+                            </div>
+                        </div>
+
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold" style="color: var(--hs-teal);">Start Date</label>
+                                {{ form.start_date }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold" style="color: var(--hs-teal);">End Date</label>
+                                {{ form.end_date }}
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-hs-primary btn-lg w-100 fw-bold shadow-sm">
+                            <i class="bi bi-check-circle me-2"></i> Save & Approve Leave
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    $(document).ready(function() {
+        $('.select2-search').select2({
+            placeholder: "Select an Employee...",
+            allowClear: true,
+            width: '100%'
+        });
+    });
+</script>
+{% endblock %}

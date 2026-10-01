@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid px-xl-5 mt-4 pb-5">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3">
+        <div>
+            <h3 class="fw-bold text-dark mb-0"><i class="bi bi-calendar-check text-primary me-2"></i> Monthly Billing Run</h3>
+            <p class="text-muted small mb-0">Select a month to view all active projects and initialize their invoices.</p>
+        </div>
+        <div>
+            <a href="{% url 'billing_dashboard' %}" class="btn btn-secondary fw-bold shadow-sm">Back to Analytics</a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 border-start border-4 border-primary mb-4 bg-white">
+        <div class="card-body py-3">
+            <form method="GET" class="d-flex align-items-center gap-3">
+                <label class="fw-bold text-dark mb-0 fs-5"><i class="bi bi-calendar-month me-2"></i>Active Billing Month:</label>
+                <input type="month" name="month" class="form-control w-auto border-primary fw-bold fs-5 text-primary bg-light" 
+                       value="{{ selected_month }}" 
+                       onchange="this.form.submit()">
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-dark text-white py-3">
+            <h5 class="mb-0 fw-bold"><i class="bi bi-list-task me-2"></i> Active Projects Processing for {{ selected_month }}</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-muted small text-uppercase">
+                    <tr>
+                        <th class="ps-4">Client & Project</th>
+                        <th>Master PO & Term</th>
+                        <th class="text-center">Allocated Resources</th>
+                        <th>Normalized Revenue</th>
+                        <th>Billing Phase</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in billing_data %}
+                    <tr>
+                        <td class="ps-4">
+                            <div class="fw-bold text-dark fs-6">{{ row.project.project_name }}</div>
+                            <small class="text-muted"><i class="bi bi-building me-1"></i>{{ row.project.client.company_name }}</small>
+                        </td>
+
+                        <td>
+                            <span class="badge bg-light text-dark border border-secondary mb-1"><i class="bi bi-tag-fill me-1"></i>{{ row.po_number }}</span>
+                            <div class="small text-muted" style="font-size: 0.7rem;">
+                                Term: <strong class="text-dark">{{ row.po_start|date:"M Y"|default:"-" }}</strong> to 
+                                {% if not row.po_end %}<span class="text-success fw-bold">Perpetual</span>{% else %}<strong class="text-dark">{{ row.po_end|date:"M Y" }}</strong>{% endif %}
+                            </div>
+                        </td>
+
+                        <td class="text-center">
+                            <span class="badge rounded-pill {% if row.res_count > 0 %}bg-primary{% else %}bg-secondary opacity-50{% endif %} fs-6 px-3 shadow-sm">
+                                <i class="bi bi-people-fill me-1"></i>{{ row.res_count }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <div class="small text-muted fw-bold">{{ row.currency }}</div>
+                            {% if row.worksheet %}
+                                <div class="fw-bold text-success fs-5 money-format" data-currency="USD" data-value="{{ row.worksheet.base_usd_total }}"></div>
+                            {% else %}
+                                <div class="fw-bold text-muted fs-6">0.00</div>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if row.worksheet %}
+                                <span class="badge w-100 py-2 shadow-sm
+                                    {% if row.worksheet.status == 'DRAFT' %}bg-warning text-dark border border-warning
+                                    {% elif row.worksheet.status == 'PENDING_CLIENT' %}bg-info text-dark
+                                    {% elif row.worksheet.status == 'PENDING_FINANCE' %}bg-primary
+                                    {% elif row.worksheet.status == 'INVOICED' %}bg-success
+                                    {% else %}bg-secondary{% endif %}">
+                                    {{ row.worksheet.get_status_display }}
+                                </span>
+                            {% else %}
+                                <span class="badge bg-light text-secondary border w-100 py-2"><i class="bi bi-dash-circle me-1"></i>Not Started</span>
+                            {% endif %}
+                        </td>
+
+                        <td class="text-end pe-4">
+                            {% if not row.worksheet %}
+                                <a href="{% url 'start_monthly_billing' row.project.id selected_month %}" class="btn btn-primary fw-bold shadow-sm">
+                                    <i class="bi bi-play-fill me-1"></i>Start Billing
+                                </a>
+                            {% else %}
+                                <div class="btn-group shadow-sm">
+                                    <a href="{% url 'worksheet_detail' row.worksheet.id %}?next=/billing/run/?month={{ selected_month }}" class="btn btn-warning fw-bold text-dark border-0" title="Edit Worksheet">
+                                        <i class="bi bi-pencil-square me-1"></i>Edit
+                                    </a>
+                                    
+                                    {% if row.worksheet.status == 'DRAFT' %}
+                                    <form method="POST" action="{% url 'delete_monthly_billing' row.worksheet.id %}" onsubmit="return confirm('Reset billing phase for this month? This will delete the draft worksheet completely.');" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-warning text-danger border-start border-dark border-opacity-25" title="Delete Draft & Reset">
+                                            <i class="bi bi-trash3"></i>
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="bi bi-folder-x display-4 d-block mb-3 opacity-25"></i>
+                            <h5>No Active Projects</h5>
+                            <p>There are no billable projects found for this month.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const formatIndianCurrency = (amount, currencyCode) => {
+        let val = parseFloat(amount);
+        if (isNaN(val)) return amount;
+        currencyCode = (currencyCode || 'USD').toUpperCase();
+        if (currencyCode === 'INR' || currencyCode === 'RUPEES') {
+            return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
+        } else {
+            return currencyCode + ' ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val);
+        }
+    };
+    document.querySelectorAll('.money-format').forEach(el => {
+        el.innerText = formatIndianCurrency(el.getAttribute('data-value'), el.getAttribute('data-currency'));
+    });
+</script>
+{% endblock %}

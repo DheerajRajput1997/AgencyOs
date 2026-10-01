@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid px-4 mt-4">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-0 text-gray-800">My Expense Claims</h1>
+            <p class="text-muted small">View and manage your reimbursement history</p>
+        </div>
+        <a href="{% url 'finance:create' %}" class="btn btn-primary shadow-sm">
+            <i class="fas fa-plus fa-sm text-white-50"></i> New Claim
+        </a>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Total Claims</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ claims|length }}</div>
+                        </div>
+                        <div class="col-auto"><i class="fas fa-file-invoice fa-2x text-gray-300"></i></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Pending Action</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                {% with 0 as count %}
+                                    {% for c in claims %}{% if c.status == 'DRAFT' or c.status == 'SUBMITTED' %}{{ count|add:"1" }}{% endif %}{% endfor %}
+                                {% endwith %}
+                                - 
+                            </div>
+                        </div>
+                        <div class="col-auto"><i class="fas fa-clock fa-2x text-gray-300"></i></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Claim History</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover" id="dataTable" width="100%" cellspacing="0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Title</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for claim in claims %}
+                        <tr>
+                            <td>{{ claim.created_at|date:"M d, Y" }}</td>
+                            <td>
+                                <div class="font-weight-bold">{{ claim.title }}</div>
+                                <span class="small text-muted">{{ claim.items.count }} items</span>
+                            </td>
+                            <td>{{ claim.currency }} {{ claim.total_amount }}</td>
+                            <td>
+                                {% if claim.status == 'APPROVED' or claim.status == 'PAID' or claim.status == 'FIN_APPROVED' %}
+                                    <span class="badge bg-success text-white px-2 py-1">Approved</span>
+                                {% elif claim.status == 'REJECTED' %}
+                                    <span class="badge bg-danger text-white px-2 py-1">Rejected</span>
+                                {% elif claim.status == 'DRAFT' %}
+                                    <span class="badge bg-secondary text-white px-2 py-1">Draft</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark px-2 py-1">Pending</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <a href="{% url 'finance:detail' claim.id %}" class="btn btn-sm btn-info shadow-sm" title="View Details">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+
+                                {% if claim.status == 'DRAFT' or user.is_superuser %}
+                                    <a href="{% url 'finance:edit' claim.id %}" class="btn btn-sm btn-secondary shadow-sm" title="Edit">
+                                        <i class="fas fa-pencil-alt"></i>
+                                    </a>
+                                    <a href="{% url 'finance:delete' claim.id %}" class="btn btn-sm btn-danger shadow-sm" title="Delete">
+                                        <i class="fas fa-trash"></i>
+                                    </a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-5">
+                                <p class="text-gray-500 mb-0">No expense claims found.</p>
+                                <a href="{% url 'finance:create' %}" class="btn btn-link">Create your first claim</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

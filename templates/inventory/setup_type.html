@@ -1,0 +1,251 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid" style="max-width: 1200px;">
+    <h2 class="fw-bold mb-4">{% if asset_type %}Edit{% else %}New{% endif %} Category Configurator</h2>
+
+    <form method="POST" id="configForm">
+        {% csrf_token %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body row g-3">
+                <div class="col-md-9">
+                    <label class="fw-bold">Category Name</label>
+                    <input type="text" name="type_name" class="form-control" value="{{ asset_type.name|default:'' }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="fw-bold">Prefix</label>
+                    <input type="text" name="type_prefix" class="form-control text-uppercase" value="{{ asset_type.prefix|default:'AST' }}" required>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <h5 class="mb-0 fw-bold">Columns Configuration</h5>
+                <button type="button" class="btn btn-primary btn-sm px-3" onclick="addColumn()">+ Add Column</button>
+            </div>
+            <div class="card-body p-0">
+                <table class="table align-middle mb-0" id="columnTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 20%;">Name</th>
+                            <th style="width: 15%;">Type</th>
+                            <th style="width: 15%;">Parent</th>
+                            <th style="width: 45%;">Choices / Mapping</th>
+                            <th style="width: 5%;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if fields %}
+                            {% for field in fields %}
+                            <tr class="field-row">
+                                <input type="hidden" name="col_id[]" value="{{ field.id }}">
+                                
+                                <input type="hidden" name="col_choices[]" class="real-data-input" value="{{ field.choices_configuration }}">
+                                <input type="hidden" name="col_default[]" value="{{ field.default_value|default:'' }}">
+                                
+                                <td>
+                                    <input type="text" name="col_name[]" class="form-control form-control-sm name-in" value="{{ field.field_name }}" onkeyup="updateParents()" required>
+                                </td>
+                                <td>
+                                    <select name="col_type[]" class="form-select form-select-sm type-sel" onchange="renderUI(this.closest('tr'))">
+                                        {% for code, label in field_types %}
+                                            <option value="{{ code }}" {% if field.field_type == code %}selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td>
+                                    <select name="col_parent[]" class="form-select form-select-sm parent-sel" onchange="renderUI(this.closest('tr'))" {% if field.field_type != 'DEPENDENT_DROPDOWN' %}disabled{% endif %}>
+                                        <option value="">-- None --</option>
+                                        {% for f in fields %}
+                                            {% if f.id != field.id %}
+                                                <option value="{{ f.field_name }}" {% if field.parent_field.id == f.id %}selected{% endif %}>{{ f.field_name }}</option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td>
+                                    <div class="ui-container"></div>
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-link text-danger p-0" onclick="this.closest('tr').remove()"><i class="bi bi-trash-fill"></i></button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr class="field-row">
+                                <input type="hidden" name="col_id[]" value="">
+                                <input type="hidden" name="col_choices[]" class="real-data-input" value="">
+                                <input type="hidden" name="col_default[]" value="">
+                                
+                                <td><input type="text" name="col_name[]" class="form-control form-control-sm name-in" onkeyup="updateParents()" required></td>
+                                <td>
+                                    <select name="col_type[]" class="form-select form-select-sm type-sel" onchange="renderUI(this.closest('tr'))">
+                                        {% for code, label in field_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                                    </select>
+                                </td>
+                                <td>
+                                    <select name="col_parent[]" class="form-select form-select-sm parent-sel" disabled onchange="renderUI(this.closest('tr'))"><option value="">-- None --</option></select>
+                                </td>
+                                <td><div class="ui-container"></div></td>
+                                <td class="text-center"><button type="button" class="btn btn-link text-danger p-0" onclick="this.closest('tr').remove()"><i class="bi bi-trash-fill"></i></button></td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="text-end mt-4">
+            <button type="submit" class="btn btn-success px-5 fw-bold">Save Category Structure</button>
+        </div>
+    </form>
+</div>
+
+<script>
+// --- CORE UI RENDERER ---
+// This turns the hidden JSON data into visual input boxes
+function renderUI(row) {
+    const type = row.querySelector('.type-sel').value;
+    const parentSel = row.querySelector('.parent-sel');
+    const uiContainer = row.querySelector('.ui-container');
+    const realDataInput = row.querySelector('.real-data-input');
+    
+    parentSel.disabled = (type !== 'DEPENDENT_DROPDOWN');
+    uiContainer.innerHTML = ''; // Clear existing UI
+    
+    if (type === 'DROPDOWN') {
+        // STANDARD DROPDOWN: Show simple text box for comma separated values
+        let val = realDataInput.value;
+        if (val.includes('{')) val = ''; // Clean up bad JSON if switching types
+        
+        uiContainer.innerHTML = `<input type="text" class="form-control form-control-sm" placeholder="e.g. Apple, Dell, HP" value="${val}" onkeyup="updateRealData(this)">`;
+    } 
+    else if (type === 'DEPENDENT_DROPDOWN') {
+        // DEPENDENT: Build the specific Mapping UI
+        const parentName = parentSel.value;
+        if (!parentName) {
+            uiContainer.innerHTML = `<span class="text-muted small"><i class="bi bi-arrow-left"></i> Select a Parent column to map choices.</span>`;
+            return;
+        }
+
+        // Find the parent row to see what options it currently has
+        const allRows = document.querySelectorAll('.field-row');
+        let parentOptions = [];
+        
+        allRows.forEach(r => {
+            if (r.querySelector('.name-in').value === parentName && r !== row) {
+                const parentType = r.querySelector('.type-sel').value;
+                if(parentType === 'DROPDOWN') {
+                    const rawText = r.querySelector('.real-data-input').value;
+                    parentOptions = rawText.split(',').map(s => s.trim()).filter(s => s);
+                }
+            }
+        });
+
+        if (parentOptions.length === 0) {
+            uiContainer.innerHTML = `<span class="text-warning small"><i class="bi bi-exclamation-triangle"></i> The parent column must have choices defined first!</span>`;
+            return;
+        }
+
+        // Attempt to parse existing JSON data so we don't lose data on reload
+        let existingData = {};
+        try { existingData = JSON.parse(realDataInput.value); } catch(e) { existingData = {}; }
+
+        // Build a mini-form row for each parent option
+        let html = '<div class="d-flex flex-column gap-1">';
+        parentOptions.forEach(opt => {
+            const currentVals = (existingData[opt] || []).join(', '); // Convert array back to string
+            html += `
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light fw-bold text-dark" style="width: 140px; font-size: 0.75rem; text-overflow: ellipsis; overflow: hidden;">${opt}</span>
+                    <input type="text" class="form-control dep-input" data-key="${opt}" value="${currentVals}" placeholder="Options for ${opt} (comma separated)" onkeyup="updateRealData(this)">
+                </div>
+            `;
+        });
+        html += '</div>';
+        uiContainer.innerHTML = html;
+    }
+}
+
+// --- DATA SYNCHRONIZER ---
+// Pushes the visual UI text into the hidden inputs formatted for Django
+function updateRealData(element) {
+    const row = element.closest('tr');
+    const type = row.querySelector('.type-sel').value;
+    const realDataInput = row.querySelector('.real-data-input');
+    
+    if (type === 'DROPDOWN') {
+        realDataInput.value = element.value;
+        // If a standard dropdown changes, we must refresh any dependent UI boxes that rely on it
+        document.querySelectorAll('.field-row').forEach(r => {
+            if (r.querySelector('.type-sel').value === 'DEPENDENT_DROPDOWN') {
+                const depParent = r.querySelector('.parent-sel').value;
+                const thisName = row.querySelector('.name-in').value;
+                if (depParent === thisName) renderUI(r);
+            }
+        });
+    } 
+    else if (type === 'DEPENDENT_DROPDOWN') {
+        const inputs = row.querySelectorAll('.dep-input');
+        let dataMap = {};
+        inputs.forEach(inp => {
+            const key = inp.getAttribute('data-key');
+            const vals = inp.value.split(',').map(s => s.trim()).filter(s => s);
+            if(vals.length > 0) dataMap[key] = vals;
+        });
+        realDataInput.value = JSON.stringify(dataMap); // Automatically builds valid JSON
+    }
+}
+
+// --- KEEP PARENT SELECTORS IN SYNC ---
+function updateParents() {
+    const names = Array.from(document.querySelectorAll('.name-in')).map(i => i.value).filter(v => v);
+    document.querySelectorAll('.parent-sel').forEach(select => {
+        const currentVal = select.value;
+        const currentRowName = select.closest('tr').querySelector('.name-in').value;
+        select.innerHTML = '<option value="">-- None --</option>';
+        names.forEach(n => { 
+            if(n !== currentRowName) {
+                const opt = document.createElement('option'); 
+                opt.value = opt.text = n; 
+                if(n === currentVal) opt.selected = true; 
+                select.add(opt);
+            }
+        });
+    });
+}
+
+function addColumn() {
+    const tbody = document.querySelector('#columnTable tbody');
+    const tr = document.createElement('tr'); 
+    tr.className = "field-row";
+    tr.innerHTML = `
+        <input type="hidden" name="col_id[]" value="">
+        <input type="hidden" name="col_choices[]" class="real-data-input" value="">
+        <input type="hidden" name="col_default[]" value="">
+        <td><input type="text" name="col_name[]" class="form-control form-control-sm name-in" onkeyup="updateParents()" required></td>
+        <td>
+            <select name="col_type[]" class="form-select form-select-sm type-sel" onchange="renderUI(this.closest('tr'))">
+                {% for code, label in field_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+        </td>
+        <td><select name="col_parent[]" class="form-select form-select-sm parent-sel" disabled onchange="renderUI(this.closest('tr'))"><option value="">-- None --</option></select></td>
+        <td><div class="ui-container"></div></td>
+        <td class="text-center"><button type="button" class="btn btn-link text-danger p-0" onclick="this.closest('tr').remove()"><i class="bi bi-trash-fill"></i></button></td>
+    `;
+    tbody.appendChild(tr); 
+    updateParents();
+    renderUI(tr);
+}
+
+// Initialize on Load
+document.addEventListener("DOMContentLoaded", function() {
+    // Render existing rows correctly
+    document.querySelectorAll('.field-row').forEach(row => renderUI(row));
+    
+    // Prevent disabled fields from misaligning Django POST arrays
+    document.getElementById('configForm').addEventListener('submit', function() {
+        document.querySelectorAll('.parent-sel').forEach(select => select.disabled = false);
+    });
+});
+</script>
+{% endblock %}

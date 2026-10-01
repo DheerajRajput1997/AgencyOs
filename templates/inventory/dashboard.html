@@ -1,0 +1,440 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid position-relative" style="padding-bottom: 80px;">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 style="color: var(--nav-bg); font-weight: 800; margin-bottom: 0;">Assets & Inventory</h2>
+            <p class="text-muted small">Manage physical assets, filters, and bulk actions.</p>
+        </div>
+        
+        <div class="d-flex gap-2">
+            <!-- 🛡️ SECURITY: Hide Action Controls if user lacks 'edit' access -->
+            {% if can_edit %}
+            <button class="btn btn-warning fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#advancedBulkModal">
+                <i class="bi bi-list-check me-1"></i> Paste Tags (Bulk)
+            </button>
+            <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-bold" data-bs-toggle="modal" data-bs-target="#manageCategoriesModal">
+                <i class="bi bi-gear-fill me-1"></i> Categories
+            </button>
+            <a href="{% url 'inventory:setup_type' %}" class="btn btn-outline-primary px-3 py-2 fw-bold">
+                <i class="bi bi-plus-circle me-1"></i> New Category
+            </a>
+            <div class="dropdown">
+                <button class="btn btn-primary dropdown-toggle px-4 py-2 fw-bold" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-plus-lg"></i> Add Asset
+                </button>
+                <ul class="dropdown-menu shadow border-0">
+                    {% for type in asset_types %}
+                        <li><a class="dropdown-item py-2" href="{% url 'inventory:add_asset' type.id %}">{{ type.name }}</a></li>
+                    {% empty %}
+                        <li><a class="dropdown-item disabled" href="#">No Categories Defined</a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm" style="background-color: var(--subtle-card);">
+                <div class="card-body">
+                    <h6 class="text-muted fw-bold mb-1" style="letter-spacing: 1px;">AVAILABLE</h6>
+                    <h2 style="color: var(--success-green); font-weight: 800; margin: 0;">{{ active_count }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm" style="background-color: var(--subtle-card);">
+                <div class="card-body">
+                    <h6 class="text-muted fw-bold mb-1" style="letter-spacing: 1px;">ALLOCATED</h6>
+                    <h2 style="color: var(--warning-orange); font-weight: 800; margin: 0;">{{ allocated_count }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3 bg-white">
+        <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <form method="GET" class="d-flex gap-2 align-items-center w-75">
+                <span class="fw-bold text-muted small ms-1 me-2"><i class="bi bi-search"></i></span>
+                <input type="text" name="q" class="form-control form-control-sm" placeholder="Search Asset Tag..." value="{{ current_q|default:'' }}" style="width: 200px;">
+                
+                <span class="fw-bold text-muted small ms-3 me-2"><i class="bi bi-funnel"></i> FILTER:</span>
+                <select name="type" class="form-select form-select-sm" style="width: 180px;" onchange="this.form.submit()">
+                    <option value="">All Categories</option>
+                    {% for type in asset_types %}<option value="{{ type.id }}" {% if current_type == type.id|stringformat:"s" %}selected{% endif %}>{{ type.name }}</option>{% endfor %}
+                </select>
+                <select name="status" class="form-select form-select-sm" style="width: 180px;" onchange="this.form.submit()">
+                    <option value="">All Statuses</option>
+                    {% for code, label in status_choices %}<option value="{{ code }}" {% if current_status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+                
+                {% if current_status or current_type or current_q %}
+                    <a href="{% url 'inventory:dashboard' %}" class="btn btn-sm btn-link text-danger text-decoration-none">Clear</a>
+                {% endif %}
+                <button type="submit" class="d-none"></button> 
+            </form>
+            
+            {% if can_edit %}
+            <form method="GET">
+                <input type="hidden" name="q" value="{{ current_q|default:'' }}">
+                <input type="hidden" name="type" value="{{ current_type|default:'' }}">
+                <input type="hidden" name="status" value="{{ current_status|default:'' }}">
+                <button type="submit" name="export_csv" value="1" class="btn btn-sm btn-outline-success fw-bold">
+                    <i class="bi bi-file-earmark-excel"></i> Export Report
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <form method="POST" action="{% url 'inventory:bulk_action' %}" id="bulkActionForm">
+        {% csrf_token %}
+        <input type="hidden" name="bulk_action" id="bulkActionInput" value="">
+        
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead style="background-color: #f8f9fa;">
+                            <tr>
+                                {% if can_edit %}
+                                <th class="border-0 px-4 py-3" style="width: 40px;"><input class="form-check-input border-secondary" type="checkbox" id="selectAllCheckbox"></th>
+                                {% endif %}
+                                <th class="border-0 py-3 text-muted fw-bold small {% if not can_edit %}px-4{% endif %}">TAG</th>
+                                <th class="border-0 py-3 text-muted fw-bold small">CATEGORY</th>
+                                <th class="border-0 py-3 text-muted fw-bold small">STATUS</th>
+                                <th class="border-0 py-3 text-muted fw-bold small">SPECIFICATIONS</th>
+                                <th class="border-0 text-end px-4 py-3 text-muted fw-bold small">ACTIONS</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for asset in assets %}
+                            <tr>
+                                {% if can_edit %}
+                                <td class="px-4 py-3"><input class="form-check-input asset-checkbox border-secondary" type="checkbox" name="selected_assets[]" value="{{ asset.id }}"></td>
+                                {% endif %}
+                                <td class="py-3 fw-bold text-primary {% if not can_edit %}px-4{% endif %}">{{ asset.asset_tag }}</td>
+                                <td class="py-3 fw-semibold">{{ asset.asset_type.name }}</td>
+                                <td class="py-3">
+                                    <span class="badge {% if asset.status == 'AVAILABLE' %}bg-success{% elif asset.status == 'ALLOCATED' %}bg-warning{% elif asset.status == 'MAINTENANCE' %}bg-danger{% elif asset.status == 'RETIRED' %}bg-dark{% else %}bg-secondary{% endif %} bg-opacity-10 {% if asset.status == 'AVAILABLE' %}text-success{% elif asset.status == 'ALLOCATED' %}text-warning{% elif asset.status == 'MAINTENANCE' %}text-danger{% elif asset.status == 'RETIRED' %}text-dark{% else %}text-secondary{% endif %} border">
+                                        {{ asset.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="py-3">
+                                    <div class="d-flex flex-wrap gap-2">
+                                        {% for key, val in asset.custom_attributes.items %}<span class="badge bg-light text-dark border px-2 py-1 fw-normal" style="font-size: 0.75rem;"><span class="text-muted">{{ key|capfirst }}:</span> <b>{{ val }}</b></span>{% endfor %}
+                                    </div>
+                                </td>
+                                <td class="text-end px-4 py-3">
+                                    <div class="d-flex gap-2 justify-content-end">
+                                        {% if can_edit %}
+                                            {% if asset.status == 'AVAILABLE' %}
+                                                <button type="button" class="btn btn-sm btn-primary fw-bold" onclick="openAssignModal('{{ asset.id }}', '{{ asset.asset_tag }}')">Assign</button>
+                                            {% elif asset.status == 'ALLOCATED' %}
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openReturnModal('{{ asset.id }}', '{{ asset.asset_tag }}')">Return</button>
+                                            {% endif %}
+                                        {% endif %}
+                                        <!-- Everyone with module access can view history -->
+                                        <a href="{% url 'inventory:asset_journey' asset.id %}" class="btn btn-sm btn-info text-white fw-bold"><i class="bi bi-clock-history"></i> History</a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="6" class="text-center py-5 text-muted">No assets found.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        {% if can_edit %}
+        <div id="bulkActionBar" class="fixed-bottom d-none bg-white border-top shadow-lg p-3 d-flex justify-content-between align-items-center" style="z-index: 1000;">
+            <div><span class="fw-bold text-primary fs-5 ms-3" id="selectedCount">0</span><span class="text-muted ms-2 fw-semibold">Assets Selected</span></div>
+            <div class="d-flex gap-2 me-3">
+                <button type="button" class="btn btn-danger fw-bold shadow-sm px-4" onclick="submitBulk('mark_maintenance')"><i class="bi bi-tools"></i> To Maintenance</button>
+                <button type="button" class="btn btn-success fw-bold shadow-sm px-4" onclick="submitBulk('mark_available')"><i class="bi bi-check-circle"></i> To Available</button>
+                <button type="button" class="btn btn-dark fw-bold shadow-sm px-4" onclick="if(confirm('Permanently retire selected assets?')) submitBulk('mark_retired')"><i class="bi bi-trash"></i> Retire Asset</button>
+            </div>
+        </div>
+        {% endif %}
+    </form>
+</div>
+
+{% if can_edit %}
+<!-- MODALS ARE ONLY RENDERED FOR EDIT-CAPABLE USERS TO PREVENT HIDDEN DOM TAMPERING -->
+<div class="modal fade" id="advancedBulkModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <form method="POST" action="{% url 'inventory:advanced_bulk_action' %}" class="modal-content border-0 shadow">
+            {% csrf_token %}
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title fw-bold"><i class="bi bi-list-check"></i> Advanced Bulk Action (Paste List)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="fw-bold">1. Paste Asset Tags</label>
+                    <textarea name="asset_tags" class="form-control" rows="4" placeholder="LPT-2024-0001, LPT-2024-0002&#10;LPT-2024-0003" required></textarea>
+                    <small class="text-muted">Separate by commas or new lines.</small>
+                </div>
+                
+                <div class="mb-3">
+                    <label class="fw-bold">2. Select Action</label>
+                    <select name="bulk_action_type" class="form-select" id="advActionType" onchange="toggleAdvAssignUI()">
+                        <option value="assign">Bulk Assign to Client</option>
+                        <option value="return">Bulk Return to Office</option>
+                    </select>
+                </div>
+
+                <div id="advAssignOptions" class="p-3 bg-light border rounded">
+                    <label class="fw-bold mb-2">3. Client Assignment Details</label>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6"><select name="adv_assigned_client" class="form-select"><option value="">-- Select Client --</option>{% for c in clients %}<option value="{{ c.id }}">{{ c.company_name }}</option>{% endfor %}</select></div>
+                        <div class="col-6"><select name="adv_assigned_project" class="form-select"><option value="">-- Select Project --</option>{% for p in projects %}<option value="{{ p.id }}">{{ p.project_name }}</option>{% endfor %}</select></div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="small fw-bold">Billing Rule (Applied to all)</label>
+                        <select name="adv_billing_rule" class="form-select">
+                            <option value="">-- No Billing Rule (Manual) --</option>
+                            {% for rule in billing_rules %}
+                                <option value="{{ rule.id }}">{{ rule.config.project.project_name }} - {{ rule.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="adv_is_billable" id="advBillableSwitch" onchange="document.getElementById('advBillingFields').classList.toggle('d-none', !this.checked)">
+                        <label class="form-check-label fw-bold" for="advBillableSwitch">Apply Billing to all assets?</label>
+                    </div>
+                    <div id="advBillingFields" class="d-none row g-2">
+                        <div class="col-4"><select name="adv_currency" class="form-select"><option value="USD">USD</option><option value="INR">INR</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></div>
+                        <div class="col-8"><input type="number" step="0.01" name="adv_billing_rate" class="form-control" placeholder="Rate Per Asset"></div>
+                    </div>
+                </div>
+
+                <div id="advReturnOptions" class="p-3 bg-light border rounded d-none">
+                    <label class="fw-bold mb-2">3. Return Details</label>
+                    <input type="text" name="adv_return_location" class="form-control mb-2" placeholder="Returned to (e.g. Gurugram IT Desk)" value="Main Office">
+                    <small class="text-muted">All pasted assets will be marked 'Available' and in 'Good' condition.</small>
+                </div>
+
+            </div>
+            <div class="modal-footer border-0">
+                <button type="submit" class="btn btn-warning fw-bold w-100">Process Bulk Action</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="assignModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" id="assignForm" class="modal-content border-0 shadow">
+            {% csrf_token %}
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Assign: <span id="modalAssetTag" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="btn-group w-100 mb-3" role="group">
+                    <input type="radio" class="btn-check" name="assign_type" id="typeEmp" value="employee" checked onchange="toggleClientFields()">
+                    <label class="btn btn-outline-primary" for="typeEmp">Internal Employee</label>
+                    <input type="radio" class="btn-check" name="assign_type" id="typeCli" value="client" onchange="toggleClientFields()">
+                    <label class="btn btn-outline-primary" for="typeCli">External Client</label>
+                </div>
+
+                <div id="empDiv" class="mb-3">
+                    <label class="form-label fw-bold">Assignee</label>
+                    <select name="assigned_user" class="form-select"><option value="">-- Choose Employee --</option>{% for u in users %}<option value="{{ u.id }}">{{ u.email }}</option>{% endfor %}</select>
+                </div>
+
+                <div class="mb-3" id="sharedProjectDiv">
+                    <label class="form-label fw-bold">Project to Bill Against</label>
+                    <select name="assigned_project" class="form-select" id="id_assigned_project">
+                        <option value="">-- Choose Project --</option>
+                        {% for p in projects %}
+                            <option value="{{ p.id }}">{{ p.project_name }} ({{ p.client.company_name }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div id="cliDiv" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Client</label>
+                        <select name="assigned_client" class="form-select" id="id_assigned_client">
+                            <option value="">-- Choose Client --</option>
+                            {% for c in clients %}<option value="{{ c.id }}">{{ c.company_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+                
+                <div id="billingToggleWrapper">
+                    <hr>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="is_billable" id="billableSwitch">
+                        <label class="form-check-label fw-bold text-success" for="billableSwitch">Activate Billing for this Asset?</label>
+                    </div>
+                    
+                    <div id="billingFields" class="d-none border p-3 rounded bg-light">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Billing Rule (System Automation)</label>
+                            <select name="billing_rule" class="form-select form-select-sm">
+                                <option value="">-- Select Rule --</option>
+                                {% for rule in billing_rules %}
+                                    <option value="{{ rule.id }}">{{ rule.config.project.project_name }} - {{ rule.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted" style="font-size: 0.7rem;">Linking a rule automates the invoice line item.</small>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <label class="form-label small">Currency</label>
+                                <select name="currency" class="form-select form-select-sm"><option value="USD">USD</option><option value="INR">INR</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select>
+                            </div>
+                            <div class="col-8">
+                                <label class="form-label small">Override Rate (Optional)</label>
+                                <input type="number" step="0.01" name="billing_rate" class="form-control form-control-sm" placeholder="0.00">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="submit" class="btn btn-primary px-4 fw-bold w-100">Confirm & Process Assignment</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="returnModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" id="returnForm" class="modal-content border-0 shadow">
+            {% csrf_token %}
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Return Asset: <span id="returnAssetTag" class="text-primary"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Condition on Return</label>
+                    <select name="return_condition" class="form-select" required>
+                        <option value="Good">Good / Working</option>
+                        <option value="Fair">Fair (Cosmetic Damage)</option>
+                        <option value="Faulty">Faulty / Needs Repair</option>
+                        <option value="Broken">Completely Broken</option>
+                    </select>
+                    <small class="text-muted">Faulty or Broken items will automatically be routed to Maintenance.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Returned To (Location)</label>
+                    <input type="text" name="return_location" class="form-control" placeholder="e.g., Gurugram IT Desk, Locker 4" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Additional Notes</label>
+                    <textarea name="return_notes" class="form-control" rows="2" placeholder="Any details about the return..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="submit" class="btn btn-primary px-4 fw-bold w-100">Process Return</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="manageCategoriesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold">Manage Asset Categories</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <ul class="list-group list-group-flush">
+                    {% for type in asset_types %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                        <div>
+                            <span class="fw-bold">{{ type.name }}</span> 
+                            <small class="text-muted text-uppercase ms-2">[{{ type.prefix }}]</small>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'inventory:edit_type' type.id %}" class="btn btn-sm btn-outline-primary fw-bold">
+                                <i class="bi bi-pencil-square"></i> Edit
+                            </a>
+                            <a href="{% url 'inventory:delete_type' type.id %}" class="btn btn-sm btn-outline-danger fw-bold" onclick="return confirm('Warning: You can only delete empty categories. Proceed?')">
+                                <i class="bi bi-trash"></i> Delete
+                            </a>
+                        </div>
+                    </li>
+                    {% empty %}
+                    <li class="list-group-item text-center py-4 text-muted">No categories created yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <div class="modal-footer bg-light border-0">
+                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const selectAll = document.getElementById('selectAllCheckbox');
+        const checkboxes = document.querySelectorAll('.asset-checkbox');
+        const actionBar = document.getElementById('bulkActionBar');
+        const countDisplay = document.getElementById('selectedCount');
+
+        if(selectAll && actionBar) {
+            function updateActionBar() {
+                const checkedCount = document.querySelectorAll('.asset-checkbox:checked').length;
+                countDisplay.textContent = checkedCount;
+                actionBar.classList.toggle('d-none', checkedCount === 0);
+            }
+
+            selectAll.addEventListener('change', function() { checkboxes.forEach(cb => cb.checked = this.checked); updateActionBar(); });
+            checkboxes.forEach(cb => cb.addEventListener('change', updateActionBar));
+        }
+    });
+
+    function submitBulk(actionName) { document.getElementById('bulkActionInput').value = actionName; document.getElementById('bulkActionForm').submit(); }
+
+    function openAssignModal(id, tag) {
+        document.getElementById('modalAssetTag').innerText = tag;
+        document.getElementById('assignForm').action = `/inventory/assign/${id}/`;
+        new bootstrap.Modal(document.getElementById('assignModal')).show();
+    }
+    
+    function openReturnModal(id, tag) {
+        document.getElementById('returnAssetTag').innerText = tag;
+        document.getElementById('returnForm').action = `/inventory/return/${id}/`;
+        new bootstrap.Modal(document.getElementById('returnModal')).show();
+    }
+    
+    function toggleClientFields() {
+        const isClient = document.getElementById('typeCli').checked;
+        document.getElementById('empDiv').classList.toggle('d-none', isClient);
+        document.getElementById('cliDiv').classList.toggle('d-none', !isClient);
+        
+        document.getElementById('sharedProjectDiv').classList.remove('d-none');
+        document.getElementById('billingToggleWrapper').classList.remove('d-none');
+    }
+    
+    const billableSwitch = document.getElementById('billableSwitch');
+    if(billableSwitch) {
+        billableSwitch.addEventListener('change', function() {
+            document.getElementById('billingFields').classList.toggle('d-none', !this.checked);
+        });
+    }
+
+    function toggleAdvAssignUI() {
+        const isAssign = document.getElementById('advActionType').value === 'assign';
+        document.getElementById('advAssignOptions').classList.toggle('d-none', !isAssign);
+        document.getElementById('advReturnOptions').classList.toggle('d-none', isAssign);
+    }
+</script>
+{% endblock %}

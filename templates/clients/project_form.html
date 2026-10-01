@@ -1,0 +1,240 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+    .select2-container .select2-selection--single { min-height: 38px; border: 1px solid #ced4da; border-radius: 0.25rem; }
+    .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 38px; }
+    .select2-container--default .select2-selection--single .select2-selection__arrow { height: 36px; }
+</style>
+
+<div class="container mt-5 mb-5" style="max-width: 900px;">
+    <div class="card shadow-lg border-0" style="background-color: #E8F0F2;">
+        <div class="card-header text-white py-3 d-flex justify-content-between align-items-center" style="background-color: #072942;">
+            <h4 class="fw-bold mb-0"><i class="bi bi-briefcase me-2"></i> {{ title }}</h4>
+            <a href="{% if form.instance.id %}{% url 'project_detail' form.instance.id %}{% else %}{% url 'project_list' %}{% endif %}" class="btn btn-sm btn-outline-light">Cancel / Back</a>
+        </div>
+        <div class="card-body bg-white p-4">
+            
+            <form method="POST">
+                {% csrf_token %}
+
+                {% if form.errors %}
+                <div class="alert alert-danger shadow-sm mb-4">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-exclamation-triangle-fill me-2"></i>Could not save! Please correct the following errors:</h6>
+                    <ul class="mb-0 small">
+                        {% for field in form %}
+                            {% for error in field.errors %}
+                                <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                            {% endfor %}
+                        {% endfor %}
+                        {% for error in form.non_field_errors %}
+                            <li><strong>General Error:</strong> {{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                
+                <h6 class="fw-bold border-bottom pb-2 mb-3" style="color: #2DBFF9;">1. Core Project Lifecycle</h6>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold text-muted">Client</label>
+                        {{ form.client }}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold text-muted">Project Name</label>
+                        {{ form.project_name }}
+                    </div>
+                </div>
+
+                <div class="row mb-3 align-items-center">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Project Start</label>
+                        {{ form.start_date }}
+                    </div>
+                    <div class="col-md-3" id="projectEndDiv">
+                        <label class="form-label small fw-bold text-muted">Project End</label>
+                        {{ form.end_date }}
+                    </div>
+                    <div class="col-md-3 pt-3 text-center">
+                        <div class="form-check form-switch fs-6 text-success fw-bold d-inline-block">
+                            {{ form.is_perpetual }}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Status</label>
+                        {{ form.status }}
+                    </div>
+                </div>
+
+                <h6 class="fw-bold border-bottom pb-2 mb-3 mt-4" style="color: #2DBFF9;">2. Global Financials</h6>
+                <div class="row mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Currency</label>
+                        {{ form.currency }}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Billing Model</label>
+                        {{ form.billing_type }}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Master PO Number</label>
+                        {{ form.sow_number }}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold text-muted">Total Value</label>
+                        {{ form.po_value }}
+                    </div>
+                </div>
+
+                <div class="mb-4 p-4 border rounded text-center shadow-sm" style="background-color: rgba(45, 191, 249, 0.1); border-color: #2DBFF9 !important;">
+                    <h6 class="fw-bold text-dark mb-2"><i class="bi bi-file-earmark-pdf me-2"></i>Document & Resource Management</h6>
+                    <p class="text-muted small mb-3">To upload Master SOWs/POs and assign resources, please save your core details here and navigate to the Configuration Dashboard.</p>
+                    {% if form.instance.id %}
+                        <a href="{% url 'project_detail' form.instance.id %}?open_po_modal=1" class="btn text-white fw-bold shadow-sm px-4" style="background-color: #2DBFF9;">
+                            <i class="bi bi-diagram-3 me-2"></i>Go to "Configure PO & Tag Resources"
+                        </a>
+                    {% else %}
+                        <div class="badge text-dark border p-2" style="background-color: #F95C15; color: white !important;"><i class="bi bi-exclamation-circle me-1"></i>You must create the project first before adding resources.</div>
+                    {% endif %}
+                </div>
+
+                <h6 class="fw-bold border-bottom pb-2 mb-3 mt-4" style="color: #2DBFF9;">3. Points of Contact (POC)</h6>
+                <div class="mb-4">
+                    <label class="form-label small fw-bold text-muted">Internal Project Manager</label>
+                    <select name="internal_poc" class="form-select searchable-select" style="width: 100%;">
+                        <option value="">-- Select Internal Manager --</option>
+                        {% for emp in all_employees %}
+                            <option value="{{ emp.id }}" {% if form.instance.internal_poc_id == emp.id %}selected{% endif %}>{{ emp.first_name }} {{ emp.last_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-bold text-muted">Client POCs</label>
+                    <div id="pocContainer" class="p-3 rounded border" style="background-color: #F8FAFC;">
+                        {% if form.instance.id and form.instance.client_pocs.exists %}
+                            {% for poc in form.instance.client_pocs.all %}
+                                <div class="row g-2 mb-2 poc-row">
+                                    <div class="col-5"><input type="text" name="poc_name[]" class="form-control form-control-sm" value="{{ poc.name }}" placeholder="POC Name"></div>
+                                    <div class="col-6"><input type="email" name="poc_email[]" class="form-control form-control-sm" value="{{ poc.email }}" placeholder="POC Email"></div>
+                                    <div class="col-1 text-center"><button type="button" class="btn btn-sm btn-outline-danger border-0 remove-poc" title="Remove"><i class="bi bi-x-circle"></i></button></div>
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="row g-2 mb-2 poc-row">
+                                <div class="col-5"><input type="text" name="poc_name[]" class="form-control form-control-sm" placeholder="POC Name"></div>
+                                <div class="col-6"><input type="email" name="poc_email[]" class="form-control form-control-sm" placeholder="POC Email"></div>
+                                <div class="col-1 text-center"><button type="button" class="btn btn-sm btn-outline-danger border-0 remove-poc" title="Remove"><i class="bi bi-x-circle"></i></button></div>
+                            </div>
+                        {% endif %}
+                    </div>
+                    <button type="button" class="btn btn-sm btn-link p-0 fw-bold mt-2" id="addPocBtn" style="color: #2DBFF9;">
+                        <i class="bi bi-plus-circle me-1"></i> Add Another Client POC
+                    </button>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-bold text-muted">Internal Notes / Description</label>
+                    {{ form.description }}
+                </div>
+
+                <div class="d-grid mt-5">
+                    <button type="submit" class="btn btn-lg fw-bold shadow-sm text-white" style="background-color: #072942;">
+                        <i class="bi bi-check2-circle me-2"></i> Save Master Details
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    // --- 1. PURE VANILLA JS DOM INJECTION ENGINE (IMMUNE TO JQUERY CRASHES) ---
+    document.addEventListener("DOMContentLoaded", function() {
+        
+        try {
+            const addPocBtn = document.getElementById('addPocBtn');
+            const pocContainer = document.getElementById('pocContainer');
+
+            if (addPocBtn && pocContainer) {
+                // Add Row Logic
+                addPocBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    
+                    const newRow = document.createElement('div');
+                    newRow.className = 'row g-2 mb-2 poc-row';
+                    newRow.innerHTML = `
+                        <div class="col-5"><input type="text" name="poc_name[]" class="form-control form-control-sm" placeholder="POC Name"></div>
+                        <div class="col-6"><input type="email" name="poc_email[]" class="form-control form-control-sm" placeholder="POC Email"></div>
+                        <div class="col-1 text-center"><button type="button" class="btn btn-sm btn-outline-danger border-0 remove-poc" title="Remove"><i class="bi bi-x-circle"></i></button></div>
+                    `;
+                    pocContainer.appendChild(newRow);
+                });
+
+                // Remove Row Logic (Native Event Delegation)
+                pocContainer.addEventListener('click', function(e) {
+                    const removeBtn = e.target.closest('.remove-poc');
+                    if (removeBtn) {
+                        e.preventDefault();
+                        const allRows = pocContainer.querySelectorAll('.poc-row');
+                        const rowToRemove = removeBtn.closest('.poc-row');
+                        
+                        if (allRows.length > 1) {
+                            rowToRemove.remove();
+                        } else {
+                            // If it's the last row, just clear it so we don't break the UI array structure
+                            rowToRemove.querySelectorAll('input').forEach(input => input.value = '');
+                        }
+                    }
+                });
+            }
+        } catch (err) {
+            console.error("Critical Failure in POC Injection Engine:", err);
+        }
+        
+    });
+
+    // --- 2. JQUERY PLUGINS & DOM FORMATTING (ISOLATED) ---
+    $(document).ready(function() {
+        
+        try {
+            $('input[type="text"], input[type="number"], input[type="date"], textarea').addClass('form-control');
+            $('input[type="checkbox"]').addClass('form-check-input');
+        } catch (err) { console.warn("Class assignment skipped:", err); }
+
+        try {
+            if ($.fn.select2) {
+                $('select').select2({ width: '100%' });
+            }
+        } catch (err) { console.warn("Select2 initialization failed:", err); }
+
+        try {
+            const perpCheck = document.getElementById("id_is_perpetual");
+            const endDateDiv = document.getElementById("projectEndDiv");
+            const endDateInput = document.getElementById("id_end_date");
+
+            function toggleEndDate() {
+                if (!endDateInput) return;
+                
+                if (perpCheck && perpCheck.checked) {
+                    if (endDateDiv) endDateDiv.style.opacity = "0.4";
+                    endDateInput.value = "";
+                    endDateInput.readOnly = true;
+                } else {
+                    if (endDateDiv) endDateDiv.style.opacity = "1";
+                    endDateInput.readOnly = false;
+                }
+            }
+            if (perpCheck) {
+                perpCheck.addEventListener("change", toggleEndDate);
+                toggleEndDate(); 
+            }
+        } catch (err) { console.warn("Date logic binding failed:", err); }
+
+    });
+</script>
+{% endblock %}

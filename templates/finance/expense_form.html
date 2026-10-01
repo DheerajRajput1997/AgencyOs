@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid px-4 mt-4">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <a href="{% url 'finance:list' %}" class="btn btn-secondary btn-sm">
+            <i class="fas fa-arrow-left"></i> Back to List
+        </a>
+        <div class="d-flex align-items-center">
+            <span class="me-3 small text-muted">Logged in as <strong>{{ user.username }}</strong></span>
+            <form action="{% url 'logout' %}" method="post" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger btn-sm">Log Out</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-4 border-left-primary shadow-sm h-100 py-2">
+        <div class="card-body">
+            <div class="row no-gutters align-items-center">
+                <div class="col mr-2">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                        Employee Details</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">
+                        {{ user.first_name }} {{ user.last_name }}
+                    </div>
+                    <div class="small text-gray-500">
+                        Code: {{ user.employee.emp_code|default:"Admin/No Code" }}
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <i class="fas fa-user-tie fa-2x text-gray-300"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 bg-primary text-white">
+            <h6 class="m-0 font-weight-bold">
+                {% if is_edit %}Edit Expense Claim{% else %}New Expense Claim{% endif %}
+            </h6>
+        </div>
+        <div class="card-body">
+            
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                
+                <div class="row mb-3">
+                    <div class="col-md-8">
+                        <label class="small font-weight-bold">Claim Title</label>
+                        {{ form.title }}
+                        {% if form.title.errors %}
+                            <div class="text-danger small">{{ form.title.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-4">
+                        <label class="small font-weight-bold">Currency</label>
+                        {{ form.currency }}
+                    </div>
+                </div>
+
+                <hr>
+
+                <h6 class="font-weight-bold text-secondary mb-3">Bills / Receipts</h6>
+                
+                {{ formset.management_form }}
+                
+                <div class="table-responsive">
+                    <table class="table table-bordered" id="items-table" width="100%" cellspacing="0">
+                        <thead class="bg-light">
+                            <tr>
+                                <th width="15%">Date</th>
+                                <th width="20%">Category</th>
+                                <th width="15%">Bill No</th>
+                                <th width="15%">Amount</th>
+                                <th width="25%">Attachment</th>
+                                <th width="5%"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="items-body">
+                            {% for f in formset %}
+                            <tr class="item-row {% if f.instance.pk %}existing-row{% endif %}">
+                                {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+                                
+                                <td>
+                                    {{ f.bill_date }}
+                                    {% if f.bill_date.errors %}<div class="text-danger small">{{ f.bill_date.errors.0 }}</div>{% endif %}
+                                </td>
+                                <td>
+                                    {{ f.category }}
+                                    {% if f.category.errors %}<div class="text-danger small">{{ f.category.errors.0 }}</div>{% endif %}
+                                </td>
+                                <td>
+                                    {{ f.bill_no }}
+                                    {% if f.bill_no.errors %}<div class="text-danger small">{{ f.bill_no.errors.0 }}</div>{% endif %}
+                                </td>
+                                <td>
+                                    {{ f.amount }}
+                                    {% if f.amount.errors %}
+                                        <div class="text-danger small fw-bold mt-1">
+                                            <i class="fas fa-exclamation-circle"></i> {{ f.amount.errors.0 }}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {{ f.attachment }}
+                                    {% if f.instance.attachment %}
+                                        <br><small><a href="{{ f.instance.attachment.url }}" target="_blank">View Current</a></small>
+                                    {% endif %}
+                                    {% if f.attachment.errors %}<div class="text-danger small">{{ f.attachment.errors.0 }}</div>{% endif %}
+                                </td>
+                                <td class="text-center align-middle">
+                                    {% if f.instance.pk %}
+                                        <div style="display:none;">{{ f.DELETE }}</div>
+                                        <button type="button" class="btn btn-sm btn-outline-danger delete-existing-row" title="Delete Line">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-sm btn-outline-danger remove-new-row" title="Remove">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="add-row-btn">
+                    <i class="fas fa-plus"></i> Add Another Bill
+                </button>
+
+                <div class="d-flex justify-content-between mt-4">
+                    <div>
+                        {% if is_edit %}
+                            {% if claim.status == 'DRAFT' or user.is_superuser %}
+                                <a href="{% url 'finance:delete' claim.id %}" class="btn btn-danger text-white">
+                                    <i class="fas fa-trash-alt me-2"></i> Delete Entire Claim
+                                </a>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+
+                    <button type="submit" class="btn btn-success px-4">
+                        {% if is_edit %}Update Claim{% else %}Submit Claim{% endif %}
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const addBtn = document.getElementById('add-row-btn');
+        const totalForms = document.getElementById('id_items-TOTAL_FORMS');
+        const tbody = document.getElementById('items-body');
+
+        // --- Logic 1: Add New Row ---
+        addBtn.addEventListener('click', function() {
+            let count = parseInt(totalForms.value);
+            
+            // Clone the first row found (using a simpler strategy to ensure we get a clean row)
+            let templateRow = tbody.querySelector('tr');
+            let newRow = templateRow.cloneNode(true);
+            
+            // Regex to replace IDs (e.g., items-0 -> items-1)
+            let regex = new RegExp(`items-\\d+-`, 'g');
+            newRow.innerHTML = newRow.innerHTML.replace(regex, `items-${count}-`);
+            
+            // Clear inputs
+            newRow.querySelectorAll('input, select').forEach(input => {
+                input.value = '';
+                if(input.type === 'checkbox') input.checked = false;
+            });
+
+            // Remove previous error messages and links
+            newRow.querySelectorAll('.text-danger, a').forEach(el => el.remove());
+            newRow.classList.remove('existing-row');
+            
+            // Force the button to be a "Remove New Row" button (X icon)
+            let actionCell = newRow.querySelector('td:last-child');
+            actionCell.innerHTML = `
+                <button type="button" class="btn btn-sm btn-outline-danger remove-new-row" title="Remove">
+                    <i class="fas fa-times"></i>
+                </button>`;
+            
+            // Ensure row is visible
+            newRow.style.display = '';
+
+            tbody.appendChild(newRow);
+            totalForms.value = count + 1;
+        });
+
+        // --- Logic 2: Handle Deletions ---
+        tbody.addEventListener('click', function(e) {
+            // Case A: Remove a new row (Instant remove)
+            if (e.target.closest('.remove-new-row')) {
+                e.target.closest('tr').remove();
+            }
+
+            // Case B: Delete an existing row (Hide + Check DELETE box)
+            if (e.target.closest('.delete-existing-row')) {
+                let row = e.target.closest('tr');
+                let deleteBox = row.querySelector('input[name$="-DELETE"]');
+                if (deleteBox) {
+                    deleteBox.checked = true; // Django will delete this on save
+                    row.style.display = 'none'; // Hide from user view
+                }
+            }
+        });
+    });
+</script>
+{% endblock %}

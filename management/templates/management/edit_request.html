@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+    /* HIGHSPRING BRAND PALETTE ENFORCEMENT */
+    :root {
+        --hs-light-blue: #2DBFF9;
+        --hs-dark-blue: #072942;
+        --hs-green: #43E098;
+        --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070;
+        --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2;
+        --hs-white: #FFFFFF;
+    }
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    .hs-bg-dark { background-color: var(--hs-dark-blue) !important; color: var(--hs-white) !important; }
+    .hs-bg-gray { background-color: var(--hs-gray-blue) !important; }
+    .hs-border-primary { border-left: 4px solid var(--hs-light-blue) !important; }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); border: none; font-weight: bold; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    
+    .form-label { font-weight: 600; color: var(--hs-teal); }
+    .section-header { color: var(--hs-dark-blue); font-weight: bold; border-bottom: 2px solid var(--hs-gray-blue); padding-bottom: 8px; margin-bottom: 20px; margin-top: 30px; }
+</style>
+
+<div class="container mt-4 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card shadow-sm border-0 hs-border-primary">
+                <div class="card-header hs-bg-dark d-flex justify-content-between align-items-center py-3">
+                    <h4 class="mb-0 fw-bold"><i class="bi bi-pencil-square me-2" style="color: var(--hs-light-blue);"></i> Correct Application: {{ candidate.candidate_name }}</h4>
+                    <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light">Cancel</a>
+                </div>
+                <div class="card-body p-5">
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        {% if form.errors %}
+                            <div class="alert alert-danger" style="border-color: var(--hs-orange); background-color: #fff4ed; color: var(--hs-orange);">
+                                <strong><i class="bi bi-exclamation-triangle-fill me-2"></i>Please correct the errors below:</strong>
+                                <ul class="mb-0 mt-2">
+                                    {% for field in form %}
+                                        {% for error in field.errors %}
+                                            <li><strong>{{ field.label }}:</strong> {{ error }}</li>
+                                        {% endfor %}
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+
+                        <h5 class="section-header mt-0">1. Personal Details</h5>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Full Name</label>
+                                {{ form.candidate_name }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Date of Birth</label>
+                                {{ form.dob }}
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Mobile Number</label>
+                                {{ form.mobile_number }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Personal Email</label>
+                                {{ form.personal_email }}
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Current Address</label>
+                            {{ form.current_address }}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Current City</label>
+                            {{ form.current_city }}
+                        </div>
+
+                        <h5 class="section-header">2. Role & Commercials</h5>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Job Type</label>
+                                {{ form.job_type }}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Tentative Joining Date</label>
+                                {{ form.tentative_doj }}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Billable Resource?</label>
+                                <div class="form-check mt-2">
+                                    {{ form.billable }}
+                                    <label class="form-check-label fw-bold hs-text-dark">Yes, Billable</label>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row mb-3 p-4 hs-bg-gray rounded border-0">
+                            <div class="col-md-6">
+                                <label class="form-label" style="color: var(--hs-dark-blue);">Current CTC</label>
+                                {{ form.current_ctc }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" style="color: var(--hs-dark-blue);">Offered CTC</label>
+                                {{ form.offered_ctc }}
+                            </div>
+                        </div>
+
+                        <h5 class="section-header">3. Operations & Client</h5>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Notice Period (Days)</label>
+                                {{ form.notice_period_days }}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Shift Timings</label>
+                                {{ form.shift_timings }}
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Office Location</label>
+                                {{ form.office_location }}
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Client Account</label>
+                                {{ form.client_account }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Project Name</label>
+                                {{ form.project_name }}
+                            </div>
+                        </div>
+                        
+                        <h5 class="section-header">4. Managers</h5>
+                        <div class="alert hs-bg-gray border-0 text-dark py-3 mb-4" style="border-left: 4px solid var(--hs-teal) !important;">
+                            <i class="bi bi-info-circle-fill me-2" style="color: var(--hs-teal);"></i> Update the managers responsible for approving this hiring request.
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Reporting Manager</label>
+                                {{ form.reporting_manager }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Super Manager</label>
+                                {{ form.super_manager }}
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2 mt-5">
+                            <button type="submit" class="btn btn-hs-primary btn-lg py-3 shadow-sm">💾 Save Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

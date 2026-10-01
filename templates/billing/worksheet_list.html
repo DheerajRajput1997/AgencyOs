@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid mt-4" style="max-width: 1400px;">
+    
+    <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3">
+        <div>
+            <h3 class="fw-bold text-dark"><i class="bi bi-file-spreadsheet text-primary me-2"></i> Billing Worksheets</h3>
+            <p class="text-muted mb-0">Historical registry of all generated monthly billing cycles.</p>
+        </div>
+        <a href="{% url 'billing_dashboard' %}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-2"></i>Back to Analytics</a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+            <span class="fw-bold"><i class="bi bi-list-ul me-2"></i> Generated Worksheets</span>
+            
+            <form method="GET" class="d-flex gap-2">
+                <input type="text" name="project" class="form-control form-control-sm" placeholder="Search Project..." value="{{ current_project }}">
+                <select name="status" class="form-select form-select-sm" style="width: auto;">
+                    <option value="">All Statuses</option>
+                    <option value="DRAFT" {% if current_status == 'DRAFT' %}selected{% endif %}>Drafting</option>
+                    <option value="PENDING_CLIENT" {% if current_status == 'PENDING_CLIENT' %}selected{% endif %}>Pending Client</option>
+                    <option value="APPROVED" {% if current_status == 'APPROVED' %}selected{% endif %}>Approved</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+            </form>
+        </div>
+        
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Billing Month</th>
+                            <th>Project & Client</th>
+                            <th>Status</th>
+                            <th class="text-center">Total Allocated Resources</th>
+                            <th class="text-center">Actively Billed Resources</th>
+                            <th class="text-end pe-4">Normalized Total (USD)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sheet in page_obj %}
+                        <tr>
+                            <td class="ps-4 fw-bold">
+                                <a href="{% url 'worksheet_detail' sheet.id %}" class="text-decoration-none btn btn-sm btn-outline-primary shadow-sm px-3">
+                                    {{ sheet.billing_month|date:"M Y" }}
+                                </a>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">{{ sheet.project.project_name }}</div>
+                                <small class="text-muted">{{ sheet.project.client.company_name }}</small>
+                            </td>
+                            <td>
+                                <span class="badge 
+                                    {% if sheet.status == 'APPROVED' %}bg-success
+                                    {% elif sheet.status == 'PENDING_CLIENT' %}bg-warning text-dark
+                                    {% else %}bg-secondary{% endif %}">
+                                    {{ sheet.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-light text-dark border">{{ sheet.total_allocated_resources }}</span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-primary">{{ sheet.billed_resource_count }}</span>
+                            </td>
+                            <td class="text-end pe-4 fw-bold text-success money-format" data-currency="USD" data-value="{{ sheet.base_usd_total }}"></td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted">
+                                <i class="bi bi-inbox fs-2 d-block mb-2 opacity-50"></i> No worksheets match your filters.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer bg-white py-3">
+            <ul class="pagination pagination-sm justify-content-center mb-0">
+                {% if page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&status={{ current_status }}&project={{ current_project }}">Previous</a></li>
+                {% endif %}
+                <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                {% if page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&status={{ current_status }}&project={{ current_project }}">Next</a></li>
+                {% endif %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    const formatIndianCurrency = (amount, currencyCode) => {
+        let val = parseFloat(amount);
+        if (isNaN(val)) return amount;
+        currencyCode = (currencyCode || 'USD').toUpperCase();
+        if (currencyCode === 'INR' || currencyCode === 'RUPEES') {
+            return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
+        } else {
+            return currencyCode + ' ' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(val);
+        }
+    };
+    document.querySelectorAll('.money-format').forEach(el => {
+        el.innerText = formatIndianCurrency(el.getAttribute('data-value'), el.getAttribute('data-currency'));
+    });
+</script>
+{% endblock %}

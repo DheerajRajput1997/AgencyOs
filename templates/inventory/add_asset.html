@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container-fluid" style="max-width: 800px;">
+    <h3 class="fw-bold mb-4">Register Asset: {{ asset_type.name }}</h3>
+    <form method="POST">
+        {% csrf_token %}
+        <div class="card border-0 shadow-sm mb-4"><div class="card-body">
+            <label class="fw-bold">Asset Tag (Optional)</label>
+            <input type="text" name="asset_tag" class="form-control" placeholder="Auto-generates if empty">
+        </div></div>
+
+        <div class="card border-0 shadow-sm"><div class="card-body"><div class="row g-3">
+            {% for field in fields %}
+            <div class="col-md-6">
+                <label class="fw-bold">{{ field.field_name }}</label>
+                {% if field.field_type == 'DROPDOWN' %}
+                    <select name="{{ field.field_key }}" id="id_{{ field.field_key }}" class="form-select">
+                        <option value="">-- Select --</option>
+                        {% for c in field.get_choices_list %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+                    </select>
+                {% elif field.field_type == 'DEPENDENT_DROPDOWN' %}
+                    <select name="{{ field.field_key }}" id="id_{{ field.field_key }}" class="form-select dep-drop" 
+                            data-parent="id_{{ field.parent_field.field_key }}" data-map='{{ field.get_dependent_json|safe }}' disabled>
+                        <option value="">-- Select Parent First --</option>
+                    </select>
+                {% else %}
+                    <input type="text" name="{{ field.field_key }}" class="form-control" value="{{ field.default_value|default:'' }}">
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div></div></div>
+        <button type="submit" class="btn btn-primary w-100 mt-4 py-2 fw-bold">Save Asset</button>
+    </form>
+</div>
+<script>
+document.querySelectorAll('.dep-drop').forEach(child => {
+    const parent = document.getElementById(child.dataset.parent);
+    const map = JSON.parse(child.dataset.map);
+    if(parent){ parent.addEventListener('change', () => {
+        const val = parent.value;
+        child.innerHTML = '<option value="">-- Select --</option>';
+        if(map[val]){
+            child.disabled = false;
+            map[val].forEach(opt => { const o = document.createElement('option'); o.value = o.text = opt; child.appendChild(o); });
+        } else { child.disabled = true; }
+    });}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,170 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+    :root {
+        --hs-light-blue: #2DBFF9; --hs-dark-blue: #072942;
+        --hs-green: #43E098; --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070; --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2; --hs-white: #FFFFFF;
+    }
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    .hs-bg-dark { background-color: var(--hs-dark-blue) !important; color: var(--hs-white) !important; }
+    .hs-bg-gray { background-color: var(--hs-gray-blue) !important; }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); border: none; font-weight: bold; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    .btn-hs-dark { background-color: var(--hs-dark-blue); color: var(--hs-white); font-weight: bold; }
+    
+    .form-label { font-weight: 600; color: var(--hs-teal); font-size: 0.9rem;}
+    .section-title { font-weight: bold; color: var(--hs-dark-blue); border-bottom: 2px solid var(--hs-gray-blue); padding-bottom: 8px; margin-bottom: 1rem; }
+</style>
+
+<div class="container mt-4 mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold hs-text-dark"><i class="bi bi-folder-check me-2" style="color: var(--hs-teal);"></i> Document Workflow</h3>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Back to Dashboard</a>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4" style="border-top: 4px solid var(--hs-dark-blue);">
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h5 class="fw-bold hs-text-teal mb-1">{{ candidate.candidate_name }}</h5>
+                    <div class="text-muted small">
+                        <i class="bi bi-calendar-event me-1"></i> DOB: <strong>{{ candidate.dob }}</strong> | 
+                        <i class="bi bi-envelope me-1"></i> Email: <strong>{{ candidate.personal_email }}</strong> |
+                        <i class="bi bi-telephone me-1"></i> Phone: <strong>{{ candidate.mobile_number }}</strong>
+                    </div>
+                </div>
+                <div class="col-md-4 text-end">
+                    <div class="small fw-bold text-muted mb-1">Status</div>
+                    {% if candidate.doc_verification_status == 'Approved' %}
+                        <span class="badge" style="background-color: var(--hs-green); color: var(--hs-dark-blue); font-size: 0.9rem;">✅ Approved</span>
+                    {% elif candidate.doc_verification_status == 'Correction' %}
+                        <span class="badge" style="background-color: var(--hs-orange); font-size: 0.9rem;">⚠️ Correction Needed</span>
+                    {% else %}
+                        <span class="badge" style="background-color: var(--hs-light-blue); color: var(--hs-dark-blue); font-size: 0.9rem;">⏳ Pending Review</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        {% if not candidate.docs_uploaded or candidate.doc_verification_status == 'Correction' %}
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header hs-bg-dark text-white py-3">
+                    <h5 class="mb-0 fw-bold"><i class="bi bi-cloud-arrow-up me-2"></i> Phase 1: Upload Documents</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input type="hidden" name="upload_docs" value="1">
+                        <input type="hidden" name="next" value="{{ request.META.HTTP_REFERER }}">
+                        
+                        <h6 class="section-title mt-2">Identity Proofs</h6>
+                        <div class="row mb-3">
+                            <div class="col-6"><label class="form-label">Aadhaar Card</label>{{ upload_form.aadhaar_card }}</div>
+                            <div class="col-6"><label class="form-label">PAN Card</label>{{ upload_form.pan_card }}</div>
+                        </div>
+                        <div class="row mb-4">
+                            <div class="col-6"><label class="form-label">Photograph</label>{{ upload_form.passport_photo }}</div>
+                            <div class="col-6"><label class="form-label">Passport (Optional)</label>{{ upload_form.passport }}</div>
+                        </div>
+
+                        <h6 class="section-title mt-4">Bank & Education Details</h6>
+                        <div class="row mb-3">
+                            <div class="col-6"><label class="form-label">Bank Account Number</label>{{ upload_form.bank_account_number }}</div>
+                            <div class="col-6"><label class="form-label">IFSC Code</label>{{ upload_form.ifsc_code }}</div>
+                        </div>
+                        
+                        <div class="alert mt-4 border" style="background-color: #f8f9fa;">
+                            <label class="fw-bold hs-text-teal mb-2"><i class="bi bi-people-fill me-2"></i>Tag Verification Team:</label>
+                            {{ upload_form.assigned_verifiers }}
+                            <small class="text-muted d-block mt-2">Hold Ctrl/Cmd to select the verifiers. They will approve the docs in the next step.</small>
+                        </div>
+
+                        <div class="d-grid mt-4">
+                            <button type="submit" class="btn btn-hs-dark btn-lg shadow-sm">💾 Save & Send to Verifier</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        
+        <div class="col-md-7">
+            <div class="card shadow-sm mb-4 border-0" style="background-color: var(--hs-pale-green);">
+                <div class="card-header py-3 border-bottom" style="background-color: rgba(255,255,255,0.5);">
+                    <h5 class="mb-0 fw-bold hs-text-teal"><i class="bi bi-shield-check me-2"></i> Phase 2: Verifier Decision Panel</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-4">
+                        <h6 class="fw-bold hs-text-dark border-bottom pb-2">Uploaded Files for Review:</h6>
+                        <ul class="list-group list-group-flush shadow-sm">
+                            {% if candidate.aadhaar_card %}<li class="list-group-item"><a href="{{ candidate.aadhaar_card.url }}" target="_blank"><i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Aadhaar Card</a></li>{% endif %}
+                            {% if candidate.pan_card %}<li class="list-group-item"><a href="{{ candidate.pan_card.url }}" target="_blank"><i class="bi bi-file-earmark-pdf me-2 text-danger"></i>PAN Card</a></li>{% endif %}
+                            {% if candidate.passport_photo %}<li class="list-group-item"><a href="{{ candidate.passport_photo.url }}" target="_blank"><i class="bi bi-image me-2 text-primary"></i>Photograph</a></li>{% endif %}
+                            {% if not candidate.aadhaar_card and not candidate.pan_card %}
+                                <li class="list-group-item text-muted text-center py-3">No files uploaded yet.</li>
+                            {% endif %}
+                        </ul>
+                    </div>
+
+                    {% if is_verifier and candidate.doc_verification_status == 'Pending' %}
+                    <form method="post" class="bg-white p-4 rounded shadow-sm">
+                        {% csrf_token %}
+                        <input type="hidden" name="verify_docs" value="1">
+                        <input type="hidden" name="next" value="{{ request.META.HTTP_REFERER }}">
+                        
+                        <div class="mb-4">
+                            <label class="fw-bold hs-text-dark mb-2">Decision Action</label>
+                            {% for radio in verify_form.action %}
+                                <div class="form-check fs-6 mb-2 text-dark">
+                                    {{ radio }}
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="fw-bold hs-text-dark mb-2">If Correction: Send Back To</label>
+                            {{ verify_form.send_back_to }}
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label class="fw-bold hs-text-dark mb-2">Remarks / Missing Info</label>
+                            {{ verify_form.remarks }}
+                        </div>
+                        
+                        <button type="submit" class="btn btn-hs-primary w-100 fw-bold py-2 shadow-sm">Submit Verification</button>
+                    </form>
+                    {% else %}
+                        <div class="alert bg-white text-center border">
+                            <i class="bi bi-lock-fill text-muted fs-3 d-block mb-2"></i>
+                            <strong>Locked</strong><br>
+                            You are not the assigned verifier, or action is complete.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h6 class="mb-0 fw-bold hs-text-teal"><i class="bi bi-journal-text me-2"></i> Audit Trail</h6>
+                </div>
+                <div class="card-body hs-bg-gray" style="max-height: 400px; overflow-y: auto;">
+                    <pre style="font-size: 0.8rem; font-family: monospace; color: var(--hs-dark-blue); white-space: pre-wrap;">{{ candidate.history_log }}</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

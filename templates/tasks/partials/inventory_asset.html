@@ -1,0 +1,29 @@
+<tr>
+    <td class="align-middle">
+        <div class="d-flex align-items-center">
+            <div class="bg-dark text-white rounded p-2 me-3 text-center d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                <i class="bi bi-box-seam fs-5"></i>
+            </div>
+            
+            <div>
+                <strong class="d-block text-dark">{{ obj.asset_type.name }}</strong>
+                <span class="badge bg-secondary mb-1">{{ obj.asset_tag }}</span>
+                
+                <div class="text-muted small">
+                    <span class="me-2"><i class="bi bi-tag"></i> Status: {{ obj.get_status_display }}</span>
+                    {% if obj.custom_attributes %}
+                        {% for key, value in obj.custom_attributes.items|slice:":2" %} <span class="me-2 text-capitalize">| {{ key }}: {{ value }}</span>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </td>
+    
+    <td class="align-middle text-end" style="width: 150px;">
+        <div class="btn-group shadow-sm">
+            <button type="button" class="btn btn-sm btn-outline-success px-3" title="Approve/Validate"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-danger px-3" title="Reject/Issue"><i class="bi bi-x-lg"></i></button>
+        </div>
+    </td>
+</tr>

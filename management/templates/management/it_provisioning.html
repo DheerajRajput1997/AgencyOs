@@ -1,0 +1,177 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+    /* HIGHSPRING BRAND PALETTE ENFORCEMENT */
+    :root {
+        --hs-light-blue: #2DBFF9;
+        --hs-dark-blue: #072942;
+        --hs-green: #43E098;
+        --hs-pale-green: #DDFFEA;
+        --hs-teal: #286070;
+        --hs-orange: #F95C15;
+        --hs-gray-blue: #E8F0F2;
+        --hs-white: #FFFFFF;
+    }
+    .hs-text-dark { color: var(--hs-dark-blue) !important; }
+    .hs-text-teal { color: var(--hs-teal) !important; }
+    .hs-bg-dark { background-color: var(--hs-dark-blue) !important; color: var(--hs-white) !important; }
+    .hs-bg-gray { background-color: var(--hs-gray-blue) !important; }
+    .hs-border-primary { border-left: 4px solid var(--hs-light-blue) !important; }
+    
+    .btn-hs-primary { background-color: var(--hs-light-blue); color: var(--hs-dark-blue); border: none; font-weight: bold; }
+    .btn-hs-primary:hover { background-color: #1aaee8; color: var(--hs-white); }
+    
+    .form-label { font-weight: 600; color: var(--hs-teal); }
+    .section-title { font-weight: bold; color: var(--hs-dark-blue); border-bottom: 2px solid var(--hs-gray-blue); padding-bottom: 8px; margin-bottom: 1rem; }
+    
+    .asset-card { background-color: var(--hs-gray-blue); border: none; border-radius: 8px; transition: 0.2s; }
+    .asset-card:hover { background-color: var(--hs-pale-green); }
+</style>
+
+<div class="container mt-4 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-md-9">
+            <div class="card shadow-sm border-0 hs-border-primary">
+                <div class="card-header hs-bg-dark d-flex justify-content-between align-items-center py-3">
+                    <h4 class="mb-0 fw-bold"><i class="bi bi-laptop me-2" style="color: var(--hs-light-blue);"></i> IT Asset Allocation</h4>
+                    <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-light">Back to Dashboard</a>
+                </div>
+                <div class="card-body p-4">
+                    
+                    <div class="alert hs-bg-gray border-0 mb-4" style="border-left: 4px solid var(--hs-teal) !important;">
+                        <div class="row align-items-center">
+                            <div class="col-md-6 hs-text-dark">
+                                <span class="text-muted small d-block text-uppercase fw-bold">Candidate</span>
+                                <span class="fs-5 fw-bold">{{ candidate.candidate_name }}</span>
+                            </div>
+                            <div class="col-md-6 hs-text-dark">
+                                <span class="text-muted small d-block text-uppercase fw-bold">Project Allocation</span>
+                                <span class="fs-5 fw-bold">{{ candidate.project_name|default:"Not Assigned" }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <h5 class="section-title mt-4">1. Primary Computing Device</h5>
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <label class="form-label">Laptop / OS Type</label>
+                                {{ form.laptop_type }}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Laptop Serial Number</label>
+                                {{ form.laptop_serial }}
+                            </div>
+                        </div>
+
+                        <h5 class="section-title mt-5">2. Accessories & Peripherals</h5>
+                        <p class="text-muted small mb-3">Check the box to assign an item. A serial number field will appear if checked.</p>
+
+                        <div class="card asset-card mb-3">
+                            <div class="card-body py-3">
+                                <div class="form-check fs-6">
+                                    {{ form.keyboard_assigned }}
+                                    <label class="form-check-label fw-bold hs-text-dark ms-2">External Keyboard</label>
+                                </div>
+                                <div class="serial-box mt-3" id="box_keyboard" style="display:none;">
+                                    {{ form.keyboard_serial }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card asset-card mb-3">
+                            <div class="card-body py-3">
+                                <div class="form-check fs-6">
+                                    {{ form.mouse_assigned }}
+                                    <label class="form-check-label fw-bold hs-text-dark ms-2">Wireless/Wired Mouse</label>
+                                </div>
+                                <div class="serial-box mt-3" id="box_mouse" style="display:none;">
+                                    {{ form.mouse_serial }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card asset-card mb-3">
+                            <div class="card-body py-3">
+                                <div class="form-check fs-6">
+                                    {{ form.charger_assigned }}
+                                    <label class="form-check-label fw-bold hs-text-dark ms-2">Laptop Charger / Adapter</label>
+                                </div>
+                                <div class="serial-box mt-3" id="box_charger" style="display:none;">
+                                    {{ form.charger_serial }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card asset-card mb-3">
+                            <div class="card-body py-3">
+                                <div class="form-check fs-6">
+                                    {{ form.monitor_assigned }}
+                                    <label class="form-check-label fw-bold hs-text-dark ms-2">External Monitor</label>
+                                </div>
+                                <div class="serial-box mt-3" id="box_monitor" style="display:none;">
+                                    {{ form.monitor_serial }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card asset-card mb-4">
+                            <div class="card-body py-3">
+                                <div class="form-check fs-6">
+                                    {{ form.other_asset_assigned }}
+                                    <label class="form-check-label fw-bold hs-text-dark ms-2">Other Asset (Headset, Dock, etc.)</label>
+                                </div>
+                                <div class="serial-box mt-3" id="box_other" style="display:none;">
+                                    {{ form.other_asset_detail }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">IT Remarks & Special Instructions</label>
+                            {{ form.manager_remarks }}
+                        </div>
+
+                        <div class="d-grid mt-5">
+                            <button type="submit" class="btn btn-hs-primary btn-lg py-3 shadow-sm">
+                                <i class="bi bi-check-circle-fill me-2"></i> Confirm Assignment & Proceed
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        function toggleSerial(checkboxId, boxId) {
+            var checkbox = document.getElementById(checkboxId);
+            var box = document.getElementById(boxId);
+            
+            if(!checkbox || !box) return;
+
+            // Initial Check
+            if(checkbox.checked) box.style.display = "block";
+            else box.style.display = "none";
+
+            // Listener
+            checkbox.addEventListener('change', function() {
+                if(this.checked) box.style.display = "block";
+                else box.style.display = "none";
+            });
+        }
+
+        // Connect Checkboxes to Divs (Django renders ID as "id_field_name")
+        toggleSerial('id_keyboard_assigned', 'box_keyboard');
+        toggleSerial('id_mouse_assigned', 'box_mouse');
+        toggleSerial('id_charger_assigned', 'box_charger');
+        toggleSerial('id_monitor_assigned', 'box_monitor');
+        toggleSerial('id_other_asset_assigned', 'box_other');
+    });
+</script>
+{% endblock %}

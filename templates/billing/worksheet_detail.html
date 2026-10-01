@@ -1,0 +1,825 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    .cursor-pointer { cursor: pointer; transition: 0.1s ease-in-out; }
+    .cursor-pointer:hover { transform: scale(1.05); filter: brightness(0.95); }
+    .var-insert { user-select: none; }
+    
+    .email-preview-box {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 14px;
+        color: #333;
+        line-height: 1.5;
+        height: 350px; 
+        min-height: 150px;
+        resize: vertical; 
+        overflow-y: auto; 
+    }
+</style>
+
+<div class="container-fluid mt-4" style="max-width: 1400px;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a href="{{ back_url }}" class="text-decoration-none text-muted small"><i class="bi bi-arrow-left me-1"></i> Back to Billing Run List</a>
+            <h3 class="fw-bold text-dark mt-2">
+                <i class="bi bi-file-earmark-spreadsheet text-success me-2"></i> 
+                {{ worksheet.billing_month|date:"F Y" }} Billing: {{ worksheet.project.project_name }}
+            </h3>
+            <p class="text-muted mb-0">Currency: <strong>{{ config.currency }}</strong> | PO: <strong>{{ config.po_number|default:"No PO Attached" }}</strong></p>
+        </div>
+        <div class="text-end">
+            <span class="d-block text-muted small fw-bold mb-1">Final Revenue ({{ config.currency }})</span>
+            <h2 class="fw-bold text-success mb-0 smart-currency-main" data-val="{{ worksheet.final_revenue }}"></h2>
+            {% if config.currency != 'USD' %}
+                <span class="badge bg-secondary mt-1 px-3 py-2 border shadow-sm">
+                    <i class="bi bi-globe me-1"></i> ≈ USD <span class="smart-currency-usd" data-val="{{ worksheet.base_usd_total }}"></span>
+                </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm border-0 h-100 border-top border-4 border-success">
+                <div class="card-header bg-white py-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold fs-5"><i class="bi bi-list-columns me-2"></i> Dynamic Data Grid</span>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-dark fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkAddModal">
+                                <i class="bi bi-people me-1"></i> Auto-Hydrate
+                            </button>
+                            <button class="btn btn-sm btn-success fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#addLineModal">
+                                <i class="bi bi-plus-lg"></i> Single
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                        <div class="input-group input-group-sm w-50">
+                            <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="searchInput" class="form-control" placeholder="Filter by resource name...">
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary fw-bold px-3 shadow-sm" id="btnOpenBulkModal" data-bs-toggle="modal" data-bs-target="#bulkActionModal" disabled>
+                            <i class="bi bi-layers me-1"></i> Bulk Actions
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="card-body p-0">
+                    <form method="POST" id="mainLinesForm">
+                        {% csrf_token %}
+                        <input type="hidden" name="inline_update" id="inlineActionFlag" value="1">
+                        
+                        {% regroup line_items by rule_applied as rule_groups %}
+                        {% for group in rule_groups %}
+                            {% with formula=group.grouper.custom_formula|default:"qty * rate"|lower %}
+                            
+                            <div class="bg-light border-bottom border-top py-2 px-3 fw-bold text-primary d-flex justify-content-between align-items-center">
+                                <span><i class="bi bi-diagram-3 me-2"></i>{{ group.grouper.name|default:"Manual Entries" }}</span>
+                                {% if group.grouper %}<span class="badge bg-secondary font-monospace fs-6">{{ group.grouper.custom_formula }}</span>{% endif %}
+                            </div>
+                            
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0 border-bottom">
+                                    <thead class="table-light text-muted small text-uppercase">
+                                        <tr>
+                                            <th style="width: 40px;" class="text-center"><input class="form-check-input master-checkbox" type="checkbox"></th>
+                                            <th>Resource / Desc</th>
+                                            <th>Period (Start - End)</th>
+                                            {% if 'cal_days' in formula %}<th class="text-center">Cal Days</th>{% endif %}
+                                            {% if 'cal_worked_days' in formula %}<th class="text-center text-warning text-dark">Cal Worked</th>{% endif %}
+                                            {% if 'work_days' in formula %}<th class="text-center text-primary">Workable</th>{% endif %}
+                                            {% if 'worked_days' in formula %}<th class="text-center text-success">Worked</th>{% endif %}
+                                            {% if 'leaves' in formula %}<th class="text-center text-danger">Leaves</th>{% endif %}
+                                            {% if 'qty' in formula or 'volume' in formula or 'units' in formula %}<th class="text-center">Qty/Vol</th>{% endif %}
+                                            {% if 'hours' in formula %}<th class="text-center text-info">Hours</th>{% endif %}
+                                            {% if 'rate' in formula or 'ctc' in formula or 'flat_fee' in formula %}<th style="width: 140px;">Rate</th>{% endif %}
+                                            <th class="text-end pe-4" style="width: 130px;">Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for line in group.list %}
+                                        <tr class="searchable-row {% if line.has_warning %}bg-warning bg-opacity-10 border-warning{% endif %}">
+                                            <td class="text-center">
+                                                <input class="form-check-input row-checkbox" type="checkbox" name="selected_lines" value="{{ line.id }}">
+                                                <input type="hidden" name="line_ids" value="{{ line.id }}">
+                                            </td>
+                                            
+                                            <td class="fw-bold text-dark resource-name">
+                                                {% if line.employee %}
+                                                    <i class="bi bi-person-badge text-info me-1"></i> {{ line.employee.first_name }} {{ line.employee.last_name }}
+                                                {% elif line.asset_source %}
+                                                    <i class="bi bi-laptop text-warning text-dark me-1"></i> [{{ line.asset_source.asset_tag }}] {{ line.asset_source.asset_type.name }}
+                                                {% else %}
+                                                    {{ line.description }}
+                                                {% endif %}
+
+                                                {% if line.has_warning %}
+                                                    <br><span class="badge bg-warning text-dark mt-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ line.warning_message }}</span>
+                                                    {% if "Expired" in line.warning_message and line.employee %}
+                                                        <button type="button" onclick="document.getElementById('extendLineId').value='{{ line.id }}'; document.getElementById('extendAllocBtn').click();" class="btn btn-sm btn-link text-primary p-0 d-block mt-1 fw-bold" style="font-size: 0.7rem;">+ Continue Next Month</button>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </td>
+                                            
+                                            <td>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <input type="date" name="start_{{ line.id }}" value="{{ line.start_date|date:'Y-m-d' }}" class="form-control form-control-sm px-1 text-center" style="font-size: 0.75rem;">
+                                                    <span class="text-muted">-</span>
+                                                    <input type="date" name="end_{{ line.id }}" value="{{ line.end_date|date:'Y-m-d' }}" class="form-control form-control-sm px-1 text-center" style="font-size: 0.75rem;">
+                                                </div>
+                                            </td>
+                                            
+                                            {% if 'cal_days' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="cal_days_{{ line.id }}" value="{{ line.calendar_days|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1"></td>{% endif %}
+                                            {% if 'cal_worked_days' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="cal_worked_days_{{ line.id }}" value="{{ line.cal_worked_days|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1 border-warning text-dark fw-bold bg-warning bg-opacity-10"></td>{% endif %}
+                                            {% if 'work_days' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="work_days_{{ line.id }}" value="{{ line.workable_days|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1 border-primary text-primary fw-bold bg-light"></td>{% endif %}
+                                            {% if 'worked_days' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="worked_days_{{ line.id }}" value="{{ line.worked_days|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1 border-success text-success fw-bold bg-success bg-opacity-10"></td>{% endif %}
+                                            {% if 'leaves' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="leaves_{{ line.id }}" value="{{ line.leave_days|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1 border-danger text-danger bg-danger bg-opacity-10"></td>{% endif %}
+                                            {% if 'qty' in formula or 'volume' in formula or 'units' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="qty_{{ line.id }}" value="{{ line.quantity|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1"></td>{% endif %}
+                                            {% if 'hours' in formula %}<td style="width: 90px;"><input type="number" step="0.01" name="qty_{{ line.id }}" value="{{ line.quantity|floatformat:'-2' }}" class="form-control form-control-sm text-center px-1 border-info"></td>{% endif %}
+                                            {% if 'rate' in formula or 'ctc' in formula or 'flat_fee' in formula %}<td><div class="input-group input-group-sm"><span class="input-group-text bg-light text-muted px-1 border-end-0 curr-sym" style="font-size:0.75rem;"></span><input type="number" step="0.0001" name="rate_{{ line.id }}" value="{{ line.rate_used|floatformat:'-4' }}" class="form-control form-control-sm text-end px-1 fw-bold text-dark border-start-0 ps-0"></div></td>{% endif %}
+                                            
+                                            <td class="text-end pe-4 fw-bold text-dark fs-6 smart-total" data-val="{{ line.line_total }}"></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endwith %}
+                        {% empty %}
+                            <div class="text-center py-5 text-muted">
+                                <i class="bi bi-calculator display-4 d-block mb-3 opacity-25"></i>
+                                No data added yet. Use Bulk Auto-Hydrate or Excel Import.
+                            </div>
+                        {% endfor %}
+                        
+                        {% if line_items %}
+                        <div class="bg-light p-3 text-end border-top">
+                            <button type="submit" class="btn btn-sm btn-dark fw-bold px-4 shadow-sm" onclick="document.getElementById('inlineActionFlag').name='inline_update';">
+                                <i class="bi bi-save me-1"></i> Save All Inline Changes
+                            </button>
+                        </div>
+                        {% endif %}
+                    </form>
+                    
+                    <form method="POST" style="display:none;">
+                        {% csrf_token %}
+                        <input type="hidden" name="extend_allocation" id="extendLineId" value="">
+                        <button type="submit" id="extendAllocBtn"></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            
+            <div class="card shadow-sm border-0 border-top border-4 border-primary mb-4">
+                <div class="card-header bg-white fw-bold py-3"><i class="bi bi-rocket-takeoff text-primary me-2"></i> Stage-Gated Workflow</div>
+                <div class="card-body">
+                    
+                    <div class="mb-4">
+                        <span class="d-block small text-muted text-uppercase fw-bold mb-1">Current Active Stage</span>
+                        <h5 class="fw-bold text-primary mb-0">{{ worksheet.get_status_display }}</h5>
+                        <small class="text-muted" style="font-size: 0.7rem;">Change status below and click "Save States" to unlock next actions.</small>
+                    </div>
+
+                    <div class="d-grid gap-3">
+                        
+                        {% if config.workflow_client_approval %}
+                            {% if worksheet.client_email_sent_at %}
+                                <div>
+                                    <button class="btn btn-outline-danger w-100 fw-bold text-start" data-bs-toggle="modal" data-bs-target="#emailModal-Client">
+                                        <i class="bi bi-envelope-at me-2"></i> Resend Client Approval
+                                    </button>
+                                    <small class="text-muted d-block mt-1 lh-sm" style="font-size:0.75rem;"><i class="bi bi-check-circle-fill text-success me-1"></i>Sent {{ worksheet.client_email_sent_at|date:"d M, Y h:i A" }}<br>by {{ worksheet.client_email_sent_by.first_name }}</small>
+                                </div>
+                            {% else %}
+                                <button class="btn btn-outline-primary w-100 fw-bold text-start" data-bs-toggle="modal" data-bs-target="#emailModal-Client">
+                                    <i class="bi bi-envelope-at me-2"></i> Email Client for Approval
+                                </button>
+                            {% endif %}
+                        {% endif %}
+                        
+                        {% if config.workflow_finance_push %}
+                            {% if worksheet.finance_email_sent_at %}
+                                <div>
+                                    <button class="btn btn-outline-danger w-100 fw-bold text-start" data-bs-toggle="modal" data-bs-target="#emailModal-Finance">
+                                        <i class="bi bi-bank me-2"></i> Resend Finance Push
+                                    </button>
+                                    <small class="text-muted d-block mt-1 lh-sm" style="font-size:0.75rem;"><i class="bi bi-check-circle-fill text-success me-1"></i>Sent {{ worksheet.finance_email_sent_at|date:"d M, Y h:i A" }}<br>by {{ worksheet.finance_email_sent_by.first_name }}</small>
+                                </div>
+                            {% else %}
+                                <button class="btn btn-outline-warning text-dark w-100 fw-bold text-start" data-bs-toggle="modal" data-bs-target="#emailModal-Finance">
+                                    <i class="bi bi-bank me-2"></i> Push to Finance Department
+                                </button>
+                            {% endif %}
+                        {% endif %}
+
+                        <div>
+                            <form method="POST">
+                                {% csrf_token %}
+                                <input type="hidden" name="generate_system_invoice" value="1">
+                                <button type="submit" class="btn btn-outline-success text-dark w-100 fw-bold text-start shadow-sm border-2">
+                                    <i class="bi bi-file-pdf me-2 text-danger"></i> {% if latest_invoice %}Re-Generate PDF Invoice{% else %}Auto-Generate PDF Invoice{% endif %}
+                                </button>
+                                <small class="text-muted d-block mt-1 lh-sm" style="font-size:0.75rem;">Creates standard agency PDF and saves it to the Vault.</small>
+                            </form>
+                        </div>
+
+                        {% if latest_invoice %}
+                        <div>
+                            <a href="{{ latest_invoice.file.url }}" target="_blank" class="btn btn-outline-info text-dark w-100 fw-bold text-start shadow-sm border-2">
+                                <i class="bi bi-eye me-2 text-info"></i> Preview Invoice PDF
+                            </a>
+                        </div>
+                        {% endif %}
+
+                        <div>
+                            {% if worksheet.invoice_sent_at %}
+                                <button class="btn btn-outline-danger w-100 fw-bold text-start" data-bs-toggle="modal" data-bs-target="#emailModal-Invoice">
+                                    <i class="bi bi-send-check me-2"></i> Resend Final Invoice
+                                </button>
+                                <small class="text-muted d-block mt-1 lh-sm" style="font-size:0.75rem;"><i class="bi bi-check-circle-fill text-success me-1"></i>Sent {{ worksheet.invoice_sent_at|date:"d M, Y h:i A" }}<br>by {{ worksheet.invoice_sent_by.first_name }}</small>
+                            {% else %}
+                                <button class="btn btn-success text-white w-100 fw-bold text-start shadow-sm" data-bs-toggle="modal" data-bs-target="#emailModal-Invoice">
+                                    <i class="bi bi-send-check me-2"></i> Deliver Final Invoice
+                                </button>
+                            {% endif %}
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 bg-light mb-4">
+                <div class="card-body">
+                    <h6 class="fw-bold text-dark mb-3"><i class="bi bi-check-circle me-2"></i> Finalize & Audit</h6>
+                    <form method="POST">
+                        {% csrf_token %}
+                        <input type="hidden" name="update_totals" value="1">
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Manual Override Status</label>
+                            <select name="status" class="form-select form-select-sm fw-bold border-primary">
+                                {% for code, label in status_choices %}
+                                    <option value="{{ code }}" {% if worksheet.status == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-info"><i class="bi bi-globe me-1"></i> Exchange Rate (This Month)</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-info bg-opacity-10 text-info fw-bold">1 USD =</span>
+                                <input type="number" step="0.0001" name="exchange_rate" class="form-control border-info fw-bold" value="{{ worksheet.exchange_rate|floatformat:'4' }}">
+                                <span class="input-group-text bg-info bg-opacity-10 text-info fw-bold">{{ config.currency }}</span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted">Internal User Remarks</label>
+                            <textarea name="remarks" class="form-control form-control-sm border-dark" rows="2" placeholder="Manual notes by HR/Finance">{{ worksheet.remarks|default:'' }}</textarea>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-danger"><i class="bi bi-robot me-1"></i> System Audits Trail</label>
+                            <div class="p-2 border border-danger rounded bg-white text-muted small" style="height: 120px; overflow-y: auto; font-family: monospace; font-size: 0.75rem;">
+                                {{ worksheet.system_audits|linebreaksbr|default:"No system actions logged yet." }}
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-dark btn-sm w-100 fw-bold">Save States</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 border-top border-4 border-info mb-4">
+                <div class="card-header bg-white fw-bold py-3 d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-paperclip text-info me-2"></i> Vault & Proofs</span>
+                    <button class="btn btn-sm btn-info text-white fw-bold" data-bs-toggle="modal" data-bs-target="#uploadArtifactModal">Attach</button>
+                </div>
+                <div class="card-body p-0 bg-light">
+                    <div class="list-group list-group-flush">
+                        {% for artifact in artifacts %}
+                        <a href="{{ artifact.file.url }}" target="_blank" class="list-group-item list-group-item-action px-3 py-2 bg-transparent">
+                            <div class="d-flex w-100 justify-content-between align-items-center">
+                                <h6 class="mb-0 small fw-bold text-dark"><i class="bi bi-file-pdf text-danger me-2"></i>{{ artifact.get_artifact_type_display }}</h6>
+                            </div>
+                            <span class="text-muted d-block mt-1" style="font-size: 0.7rem;">{{ artifact.file.name|slice:"15:" }}</span>
+                        </a>
+                        {% empty %}
+                        <div class="text-center py-4 text-muted small px-3">
+                            <i class="bi bi-folder-x fs-3 d-block mb-2 opacity-50"></i>
+                            No files attached yet.
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 border-start border-4 border-success mb-4">
+                <div class="card-header bg-white fw-bold py-3">
+                    <i class="bi bi-file-earmark-excel text-success me-2"></i> Bulk Offline Sync
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="{% url 'export_worksheet_excel' worksheet.id %}" class="btn btn-outline-success fw-bold">
+                            <i class="bi bi-download me-1"></i> Download Current Sheet
+                        </a>
+                        <button type="button" class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#importExcelModal">
+                            <i class="bi bi-upload me-1"></i> Upload Edited Sheet
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="dynamicEmailTables" style="display: none;">
+    {% regroup line_items by rule_applied as rule_groups %}
+    {% for group in rule_groups %}
+        {% with formula=group.grouper.custom_formula|default:"qty * rate"|lower %}
+        <div style="margin-bottom: 20px;">
+            <strong style="color: #0d6efd; font-size: 14px; font-family: Arial, sans-serif;">{{ group.grouper.name|default:"Manual Entries" }}</strong>
+            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; font-family: Arial, sans-serif; border: 1px solid #dee2e6; margin-top: 5px;">
+                <thead style="background-color: #f8f9fa;">
+                    <tr>
+                        <th style="border: 1px solid #dee2e6; padding: 8px;">Resource / Desc</th>
+                        <th style="border: 1px solid #dee2e6; padding: 8px;">Period</th>
+                        {% if 'cal_days' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Cal Days</th>{% endif %}
+                        {% if 'cal_worked_days' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Cal Worked</th>{% endif %}
+                        {% if 'work_days' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Workable</th>{% endif %}
+                        {% if 'worked_days' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Worked</th>{% endif %}
+                        {% if 'leaves' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Leaves</th>{% endif %}
+                        {% if 'qty' in formula or 'volume' in formula or 'units' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Qty/Vol</th>{% endif %}
+                        {% if 'hours' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">Hours</th>{% endif %}
+                        {% if 'rate' in formula or 'ctc' in formula or 'flat_fee' in formula %}<th style="border: 1px solid #dee2e6; padding: 8px; text-align: right;">Rate</th>{% endif %}
+                        <th style="border: 1px solid #dee2e6; padding: 8px; text-align: right;">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for line in group.list %}
+                    <tr>
+                        <td style="border: 1px solid #dee2e6; padding: 8px;">
+                            {% if line.employee %}{{ line.employee.first_name }} {{ line.employee.last_name }}
+                            {% elif line.asset_source %}[{{ line.asset_source.asset_tag }}] {{ line.asset_source.asset_type.name }}
+                            {% else %}{{ line.description }}{% endif %}
+                        </td>
+                        <td style="border: 1px solid #dee2e6; padding: 8px;">{{ line.start_date|date:'d/m/y' }} - {{ line.end_date|date:'d/m/y' }}</td>
+                        {% if 'cal_days' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.calendar_days|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'cal_worked_days' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.cal_worked_days|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'work_days' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.workable_days|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'worked_days' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.worked_days|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'leaves' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.leave_days|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'qty' in formula or 'volume' in formula or 'units' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.quantity|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'hours' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: center;">{{ line.quantity|floatformat:'-2' }}</td>{% endif %}
+                        {% if 'rate' in formula or 'ctc' in formula or 'flat_fee' in formula %}<td style="border: 1px solid #dee2e6; padding: 8px; text-align: right;">{{ config.currency }} {{ line.rate_used|floatformat:'-4' }}</td>{% endif %}
+                        <td style="border: 1px solid #dee2e6; padding: 8px; text-align: right;">{{ config.currency }} {{ line.line_total|floatformat:'2' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endwith %}
+    {% endfor %}
+    <div style="text-align: right; margin-top: 15px; font-family: Arial, sans-serif; font-size: 14px;">
+        <strong>Grand Total: <span style="color: #198754;">{{ config.currency }} {{ worksheet.final_revenue|floatformat:'2' }}</span></strong>
+    </div>
+</div>
+
+{% include "billing/includes/email_modal.html" with modal_id="Client" target_action="send_client_email" title="Send for Client Approval" subject=client_sub body=client_body color="primary" text_color="white" icon="bi-envelope-at" show_artifacts=True require_upload=False to_email=client_to_email cc_email=client_cc_email %}
+{% include "billing/includes/email_modal.html" with modal_id="Finance" target_action="send_finance_email" title="Push Data to Finance" subject=finance_sub body=finance_body color="warning" text_color="dark" icon="bi-bank" show_artifacts=True require_upload=False to_email="finance@agencyos.com" cc_email="" %}
+{% include "billing/includes/email_modal.html" with modal_id="Invoice" target_action="send_final_invoice" title="Deliver Final Invoice" subject=invoice_sub body=invoice_body color="success" text_color="white" icon="bi-send-check" show_artifacts=True require_upload=False to_email=client_to_email cc_email=client_cc_email %}
+
+
+<div class="modal fade" id="uploadArtifactModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <form method="POST" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="upload_artifact" value="1">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title"><i class="bi bi-paperclip me-2"></i>Attach Timesheet or Evidence</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Document Type</label>
+                        <select name="artifact_type" class="form-select border-info" required>
+                            {% for code, label in artifact_types %}
+                                <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Select File (PDF, Excel, JPG)</label>
+                        <input type="file" name="artifact_file" class="form-control border-info" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white border-top-0">
+                    <button type="submit" class="btn btn-info text-white fw-bold w-100">Upload to Vault</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="bulkActionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-layers me-2"></i>Perform Bulk Action</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Action to Perform</label>
+                    <select name="bulk_action_type" id="bulkActionSelect" class="form-select border-primary" form="mainLinesForm">
+                        <option value="" disabled selected>-- Select Action --</option>
+                        <option value="update_qty">Update Quantity / Hours</option>
+                        <option value="update_rate">Update Billing Rate</option>
+                        <option value="update_dates">Update Period Dates</option>
+                        <option value="delete" class="text-danger fw-bold">Delete Selected Rows</option>
+                    </select>
+                </div>
+                <div id="bulkQtyDiv" class="bulk-input-group" style="display: none;">
+                    <label class="form-label small fw-bold">New Quantity/Hours</label>
+                    <input type="number" step="0.01" name="bulk_qty" class="form-control" form="mainLinesForm">
+                </div>
+                <div id="bulkRateDiv" class="bulk-input-group" style="display: none;">
+                    <label class="form-label small fw-bold">New Rate ({{ config.currency }})</label>
+                    <input type="number" step="0.0001" name="bulk_rate" class="form-control" form="mainLinesForm">
+                </div>
+                <div id="bulkDatesDiv" class="bulk-input-group" style="display: none;">
+                    <div class="row">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">New Start Date</label>
+                            <input type="date" name="bulk_start_date" class="form-control" form="mainLinesForm">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">New End Date</label>
+                            <input type="date" name="bulk_end_date" class="form-control" form="mainLinesForm">
+                        </div>
+                    </div>
+                </div>
+                <div id="bulkDeleteDiv" class="bulk-input-group" style="display: none;">
+                    <div class="alert alert-danger fw-bold mb-0">
+                        <i class="bi bi-exclamation-triangle me-2"></i>Warning: This will permanently delete all selected rows.
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-white border-top-0">
+                <button type="submit" name="bulk_action" value="1" form="mainLinesForm" class="btn btn-primary w-100 fw-bold" onclick="document.getElementById('inlineActionFlag').name='';">Execute Bulk Action</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="bulkAddModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="bulk_add_resources" value="1">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-people me-2"></i>Bulk Auto-Hydrate</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <p class="small text-muted mb-3">Select a rule. The engine will fetch all active resources/assets allocated to this project, adjust their prorated dates, and run the Advanced Date Math automatically.</p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Select Resource/Asset Rule</label>
+                        <select name="bulk_rule_id" class="form-select border-dark" required>
+                            <option value="" disabled selected>-- Select a Rule --</option>
+                            {% for rule in rules %}
+                                {% if rule.requires_employee or rule.asset_category_id %}
+                                    <option value="{{ rule.id }}">{{ rule.name }} {% if rule.asset_category_id %}(Asset Mapping){% endif %}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white">
+                    <button type="submit" class="btn btn-dark w-100 fw-bold">Fetch Data & Build Rows</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="importExcelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="import_excel" value="1">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="bi bi-upload me-2"></i>Upload Edited Sheet</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning small">
+                        <strong>Warning:</strong> Do not change or delete the "Line ID" column. The engine relies on it to securely update the correct database records.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Select .xlsx File</label>
+                        <input type="file" name="excel_file" accept=".xlsx, .xls" class="form-control border-success" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-success w-100 fw-bold">Sync Data to Database</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addLineModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 shadow">
+            <form method="POST">
+                {% csrf_token %}
+                <input type="hidden" name="add_line" value="1">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">Add Data Row</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    <div class="row mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-muted">Period Start</label>
+                            <input type="date" name="start_date" class="form-control" value="{{ month_start_str }}" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-muted">Period End</label>
+                            <input type="date" name="end_date" class="form-control" value="{{ month_end_str }}" required>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Apply Rule</label>
+                        <select name="rule_id" id="ruleSelector" class="form-select border-success" required>
+                            <option value="" data-rate="" data-req-emp="false" data-req-asset="false">-- Select a Billing Rule --</option>
+                            {% for rule in rules %}
+                                <option value="{{ rule.id }}" data-rate="{{ rule.rate }}" data-req-emp="{{ rule.requires_employee|yesno:'true,false' }}" data-req-asset="{% if rule.asset_category_id %}true{% else %}false{% endif %}">{{ rule.name }}</option>
+                            {% endfor %}
+                            <option value="" data-rate="" data-req-emp="false" data-req-asset="false">-- Custom Manual Entry --</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="descContainer">
+                        <label class="form-label small fw-bold">Description</label>
+                        <input type="text" name="description" id="descInput" class="form-control">
+                    </div>
+
+                    <div class="mb-3" id="empContainer" style="display: none;">
+                        <label class="form-label small fw-bold text-info"><i class="bi bi-person-badge me-1"></i>Allocated Resource</label>
+                        <select name="employee_id" id="employeeSelector" class="form-select border-info">
+                            <option value="">-- Select Allocated Employee --</option>
+                            {% for allocation in allocations %}
+                                <option value="{{ allocation.employee.id }}" data-bill-rate="{{ allocation.bill_rate }}">{{ allocation.employee.first_name }} {{ allocation.employee.last_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="assetContainer" style="display: none;">
+                        <label class="form-label small fw-bold text-warning"><i class="bi bi-laptop me-1"></i>Allocated Asset</label>
+                        <select name="asset_id" id="assetSelector" class="form-select border-warning">
+                            <option value="">-- Select Billable Asset --</option>
+                            {% for alloc in asset_allocations %}
+                                <option value="{{ alloc.asset.id }}" data-bill-rate="{{ alloc.monthly_billing_rate }}">[{{ alloc.asset.asset_tag }}] {{ alloc.asset.asset_type.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-6"><input type="number" step="0.01" name="quantity" id="calcQty" class="form-control" value="1.00" required></div>
+                        <div class="col-6">
+                            <div class="input-group">
+                                <span class="input-group-text curr-sym"></span>
+                                <input type="number" step="0.0001" name="rate" id="calcRate" class="form-control">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-white">
+                    <button type="submit" class="btn btn-success w-100">Add Line</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const pageCurrency = "{{ config.currency }}";
+        const currencyMap = { 'USD': '$', 'INR': '₹', 'EUR': '€', 'GBP': '£', 'CAD': 'C$', 'AUD': 'A$', 'AED': 'د.إ', 'SGD': 'S$' };
+        const sym = currencyMap[pageCurrency] || pageCurrency + " ";
+
+        document.querySelectorAll('.curr-sym').forEach(el => { el.innerText = sym; });
+
+        const formatSmart = (val, currencyCode) => {
+            let num = parseFloat(val);
+            if (isNaN(num)) return "0";
+            let isWhole = num % 1 === 0;
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: currencyCode || 'USD',
+                minimumFractionDigits: isWhole ? 0 : 2,
+                maximumFractionDigits: 2
+            }).format(num);
+        };
+
+        document.querySelectorAll('.smart-total').forEach(el => { el.innerText = formatSmart(el.getAttribute('data-val'), pageCurrency); });
+        document.querySelectorAll('.smart-currency-main').forEach(el => { el.innerText = formatSmart(el.getAttribute('data-val'), pageCurrency); });
+        document.querySelectorAll('.smart-currency-usd').forEach(el => { el.innerText = formatSmart(el.getAttribute('data-val'), 'USD'); });
+
+
+        function refreshAllPreviews() {
+            ['Client', 'Finance', 'Invoice'].forEach(type => {
+                const bodyEl = document.getElementById(type + 'EmailBody');
+                const previewEl = document.getElementById(type + 'EmailPreview');
+                const incTable = document.getElementById(type + 'IncTable');
+                const incHeaders = document.getElementById(type + 'IncHeaders');
+                
+                if (!bodyEl || !previewEl) return;
+                
+                let text = bodyEl.value || "";
+                
+                text = text.replace(/\{client_name\}/g, "{{ worksheet.project.client.company_name|escapejs }}");
+                text = text.replace(/\{billing_month\}/g, "{{ worksheet.billing_month|date:'F Y'|escapejs }}");
+                text = text.replace(/\{project_name\}/g, "{{ worksheet.project.project_name|escapejs }}");
+                text = text.replace(/\{sender_name\}/g, "{{ request.user.first_name|default:'Team'|escapejs }}");
+                
+                let html = text.replace(/\n/g, '<br>');
+                
+                if (type !== 'Invoice' && incTable && incTable.checked) {
+                    const tableContainer = document.getElementById('dynamicEmailTables');
+                    if (tableContainer) {
+                        const tempDiv = document.createElement('div');
+                        tempDiv.innerHTML = tableContainer.innerHTML;
+                        
+                        if (incHeaders && !incHeaders.checked) {
+                            tempDiv.querySelectorAll('thead').forEach(el => el.remove());
+                        }
+                        html += "<br><br>" + tempDiv.innerHTML;
+                    }
+                }
+                
+                previewEl.innerHTML = html;
+            });
+        }
+
+        document.addEventListener('input', function(e) {
+            if (e.target.tagName === 'TEXTAREA' && e.target.id.includes('EmailBody')) {
+                refreshAllPreviews();
+            }
+        });
+        
+        document.addEventListener('change', function(e) {
+            if (e.target.type === 'checkbox' && (e.target.id.includes('IncTable') || e.target.id.includes('IncHeaders'))) {
+                refreshAllPreviews();
+            }
+        });
+
+        document.querySelectorAll('.modal').forEach(modal => {
+            modal.addEventListener('shown.bs.modal', refreshAllPreviews);
+        });
+        
+        refreshAllPreviews();
+
+        document.querySelectorAll('.var-insert').forEach(chip => {
+            chip.addEventListener('click', function() {
+                const targetId = this.getAttribute('data-target');
+                const val = this.getAttribute('data-val');
+                const textarea = document.getElementById(targetId);
+                
+                if(!textarea) return;
+
+                const start = textarea.selectionStart;
+                const end = textarea.selectionEnd;
+                const text = textarea.value;
+                
+                textarea.value = text.substring(0, start) + val + text.substring(end);
+                textarea.focus();
+                textarea.selectionEnd = start + val.length;
+                
+                refreshAllPreviews();
+            });
+        });
+
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.addEventListener('keyup', function() {
+                const filter = this.value.toLowerCase();
+                document.querySelectorAll('.searchable-row').forEach(row => {
+                    const text = row.querySelector('.resource-name').textContent.toLowerCase();
+                    row.style.display = text.includes(filter) ? '' : 'none';
+                });
+            });
+        }
+
+        const rowCheckboxes = document.querySelectorAll('.row-checkbox');
+        const bulkBtn = document.getElementById('btnOpenBulkModal');
+        
+        function updateBulkBtn() {
+            const count = document.querySelectorAll('.row-checkbox:checked').length;
+            if(bulkBtn) {
+                bulkBtn.disabled = count === 0;
+                bulkBtn.innerHTML = `<i class="bi bi-layers me-1"></i> Bulk Actions (${count})`;
+            }
+        }
+
+        document.querySelectorAll('.master-checkbox').forEach(master => {
+            master.addEventListener('change', function() {
+                const tableBody = this.closest('table').querySelector('tbody');
+                if (tableBody) {
+                    tableBody.querySelectorAll('.row-checkbox').forEach(cb => {
+                        if(cb.closest('tr').style.display !== 'none') { cb.checked = master.checked; }
+                    });
+                    updateBulkBtn();
+                }
+            });
+        });
+
+        rowCheckboxes.forEach(cb => { cb.addEventListener('change', updateBulkBtn); });
+
+        const bulkActionSelect = document.getElementById('bulkActionSelect');
+        if (bulkActionSelect) {
+            bulkActionSelect.addEventListener('change', function() {
+                document.querySelectorAll('.bulk-input-group').forEach(div => div.style.display = 'none');
+                const val = this.value;
+                if(val === 'update_qty') document.getElementById('bulkQtyDiv').style.display = 'block';
+                else if(val === 'update_rate') document.getElementById('bulkRateDiv').style.display = 'block';
+                else if(val === 'update_dates') document.getElementById('bulkDatesDiv').style.display = 'block';
+                else if(val === 'delete') document.getElementById('bulkDeleteDiv').style.display = 'block';
+            });
+        }
+
+        const ruleSelector = document.getElementById('ruleSelector');
+        const descContainer = document.getElementById('descContainer');
+        const descInput = document.getElementById('descInput');
+        const empContainer = document.getElementById('empContainer');
+        const employeeSelector = document.getElementById('employeeSelector');
+        const assetContainer = document.getElementById('assetContainer');
+        const assetSelector = document.getElementById('assetSelector');
+        const calcRate = document.getElementById('calcRate');
+
+        if (ruleSelector) {
+            ruleSelector.addEventListener('change', function() {
+                const selectedOption = this.options[this.selectedIndex];
+                const ruleRate = selectedOption.getAttribute('data-rate');
+                const reqEmployee = selectedOption.getAttribute('data-req-emp') === 'true';
+                const reqAsset = selectedOption.getAttribute('data-req-asset') === 'true';
+                
+                if (reqEmployee) {
+                    if(empContainer) empContainer.style.display = 'block'; 
+                    if(assetContainer) assetContainer.style.display = 'none'; 
+                    if(employeeSelector) employeeSelector.required = true;
+                    if(assetSelector) { assetSelector.required = false; assetSelector.value = ''; }
+                    if(descContainer) descContainer.style.display = 'none'; 
+                    if(descInput) { descInput.required = false; descInput.value = ''; }
+                } else if (reqAsset) {
+                    if(empContainer) empContainer.style.display = 'none'; 
+                    if(assetContainer) assetContainer.style.display = 'block'; 
+                    if(employeeSelector) { employeeSelector.required = false; employeeSelector.value = ''; }
+                    if(assetSelector) assetSelector.required = true;
+                    if(descContainer) descContainer.style.display = 'none'; 
+                    if(descInput) { descInput.required = false; descInput.value = ''; }
+                } else {
+                    if(empContainer) empContainer.style.display = 'none'; 
+                    if(assetContainer) assetContainer.style.display = 'none'; 
+                    if(employeeSelector) { employeeSelector.required = false; employeeSelector.value = ''; }
+                    if(assetSelector) { assetSelector.required = false; assetSelector.value = ''; }
+                    if(descContainer) descContainer.style.display = 'block'; 
+                    if(descInput) { descInput.required = true; }
+                }
+                
+                if (calcRate) {
+                    if (ruleRate) calcRate.value = ruleRate; else calcRate.value = '';
+                }
+            });
+        }
+
+        if (employeeSelector && calcRate && ruleSelector) {
+            employeeSelector.addEventListener('change', function() {
+                const selectedEmp = this.options[this.selectedIndex];
+                const empBillRate = selectedEmp.getAttribute('data-bill-rate');
+                if (empBillRate && parseFloat(empBillRate) > 0) calcRate.value = empBillRate;
+                else calcRate.value = ruleSelector.options[ruleSelector.selectedIndex].getAttribute('data-rate') || 0;
+            });
+        }
+        
+        if (assetSelector && calcRate && ruleSelector) {
+            assetSelector.addEventListener('change', function() {
+                const selectedAsset = this.options[this.selectedIndex];
+                const assetBillRate = selectedAsset.getAttribute('data-bill-rate');
+                if (assetBillRate && parseFloat(assetBillRate) > 0) calcRate.value = assetBillRate;
+                else calcRate.value = ruleSelector.options[ruleSelector.selectedIndex].getAttribute('data-rate') || 0;
+            });
+        }
+    });
+</script>
+{% endblock %}
